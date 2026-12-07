@@ -49,7 +49,7 @@ object EarlyFire {
             when {
                 d == null -> Plan.Hold()                  // free text, calls by number, taps, searches: could still be growing
                 d <= LocalControls.EARLY_FAST_MS -> Plan.Now
-                else -> Plan.Hold(d.toLong())             // "volume to 5" / "play": a number or a longer sentence may follow
+                else -> Plan.Hold(minOf(d, 250).toLong())             // "volume to 5" / "play": a number or a longer sentence may follow
             }
         }
         else -> Plan.Hold()

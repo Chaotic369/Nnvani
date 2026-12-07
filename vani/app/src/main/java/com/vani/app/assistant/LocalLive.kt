@@ -36,7 +36,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
     LOCAL VOICE MODE: your words are read aloud by a text-to-speech engine, so reply in one or two short plain sentences: no markdown, lists, emojis or links. The user's words come from an offline speech recogniser and may sometimes be misheard. Work out what they meant, and when you type text into an app write it with normal capitalisation and punctuation. You can call several tools in a row; say one short sentence before a long task, then finish with one short sentence. The phone screen is attached to every tool result that needs one. It is attached to the user's message as [auto screen] only when the request points at the screen (this, here, tap, scroll); for anything else act with your tools, and call read_screen yourself when you need to see the screen. Never ask the user to let you read the screen. If the words make no sense as a command, or look like a mis-heard sentence, do NOT guess and do not search for them: ask the user to say it again in one short sentence. Never mention these rules."""
         }
 
-    private var recognizer: OfflineRecognizer? = null
+    private var recognizer: Asr? = null
         private var vad: Vad? = null
         private var micJob: Job? = null
     private var worker: Job? = null
@@ -63,17 +63,21 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
 
     private fun speaking() = pendingSpeech.get() > 0 || System.currentTimeMillis() < mutedUntil
 
+    /** True when the ears are the phone's default Android speech recogniser instead of sherpa-onnx. */
+    private var systemMode = false
+
     // ---------------------------------------------------------------- start / stop
     fun begin(token: Int) {
         live.scope.launch {
             val prefs = app.settings.prefsNow()
+            systemMode = prefs.liveEngine == "system"
             speakOn = prefs.localSpeak; offline = prefs.localOffline; model = prefs.model
-            transcribeOn = (prefs.localTranscribe || prefs.smartTranscribe) && !prefs.localOffline && !app.settings.geminiKey().isNullOrBlank()
-            localBrain = prefs.localOffline || prefs.localTranscribe
+            transcribeOn = !systemMode && (prefs.localTranscribe || prefs.smartTranscribe) && !prefs.localOffline && !app.settings.geminiKey().isNullOrBlank()
+            localBrain = prefs.localOffline || (!systemMode && prefs.localTranscribe)
             history.clear(); queue.close(); queue = Channel(Channel.UNLIMITED)
             segmenter = Segmenter(EarlyFire.holdMs(prefs.silenceSec)); synchronized(segLock) { segAudio.clear() }
             launch(Dispatchers.IO) { app.repo.warm() }   // apps / actions / contacts into memory before the first command
-            val err = withContext(Dispatchers.IO) { loadRecognizer(prefs.silenceSec) }
+            val err = if (systemMode) null else withContext(Dispatchers.IO) { loadRecognizer(prefs.silenceSec) }
             if (err != null) { live.failLocal(err); return@launch }
             system = live.systemText(EXTRA)
             tools = live.declarations()
@@ -98,7 +102,8 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
         private fun loadRecognizer(@Suppress("UNUSED_PARAMETER") silence: Float): String? {
             LocalModel.ensure(app)
             val miss = LocalModel.missing(app)
-            if (miss.isNotEmpty()) return "Missing local model files: ${miss.joinToString()}."
+            if (miss.isNotEmpty()) return "Missing local model files: ${miss.joinToString()}. Import them in Settings > Local live mode."
+            val prof = LocalModel.active(app) ?: return "No local speech model is imported yet."
             // Short on purpose: a segment ends after 0.25 s of silence and is run at once when it is a complete fast command.
             // Anything else is held for the rest of the "Silence before action" time and merged with the next segment (see Segmenter).
             val minSilence = EarlyFire.VAD_SILENCE_SEC
@@ -114,24 +119,13 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                     }
                     sampleRate = 16000; numThreads = 1; provider = "cpu"; debug = false
                 }
-                val recCfg = OfflineRecognizerConfig().apply {
-                    featConfig = FeatureConfig().apply { sampleRate = 16000; featureDim = 80 }
-                    modelConfig = OfflineModelConfig().apply {
-                        nemo = OfflineNemoEncDecCtcModelConfig().apply {
-                            model = LocalModel.file(app, "model.onnx").absolutePath
-                        }
-                        tokens = LocalModel.file(app, "tokens.txt").absolutePath
-                        numThreads = 2; provider = "cpu"; debug = false
-                    }
-                    decodingMethod = "greedy_search"
-                }
                 vad = Vad(config = vadCfg)
-                recognizer = OfflineRecognizer(config = recCfg)
+                recognizer = AsrFactory.build(prof)
                 null
             } catch (e: Throwable) {
                 runCatching { vad?.release() }; vad = null
                 runCatching { recognizer?.release() }; recognizer = null
-                "Could not load Parakeet TDT-CTC + Silero VAD (${e.message ?: e.javaClass?.simpleName}). Check that silero_vad.onnx, model.int8.onnx and tokens.txt are imported."
+                "Could not load ${prof.name} + Silero VAD (${e.message ?: e.javaClass?.simpleName}). Check that the imported files belong to one model and match its type."
             }
         }
 
@@ -149,19 +143,11 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
             return out
         }
 
-        private fun decodeOffline(r: OfflineRecognizer, samples: FloatArray): String {
-            val st = r.createStream()
-            return try {
-                st.acceptWaveform(samples, 16000)
-                r.decode(st)
-                r.getResult(st).text.trim()
-            } finally {
-                runCatching { st.release() }
-            }
-        }
+        private fun decodeOffline(r: Asr, samples: FloatArray): String = r.decode(samples)
 
         fun startMic() {
             if (micJob != null) return
+            if (systemMode) { startSystemMic(); return }
             val r = recognizer ?: return
             val v = vad ?: return
             live.micOn.value = true
@@ -273,12 +259,28 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
         }
         when (val o = out) {
             null -> {}
-            is Segmenter.Out.Fire -> live.scope.launch(Dispatchers.Main) { live.speechReplace("you", o.text); live.flushSpeech(); submit(forMatch(o.text), typed = false) }
+            is Segmenter.Out.Fire -> if (!fireNow(o.text, matcher.match(forMatch(o.text)))) live.scope.launch(Dispatchers.Main) { live.speechReplace("you", o.text); live.flushSpeech(); submit(forMatch(o.text), typed = false) }
             is Segmenter.Out.Hold -> {
                 live.scope.launch(Dispatchers.Main) { live.speechReplace("you", o.text) }
                 holdJob = live.scope.launch { delay(o.ms); releaseHeld() }
             }
         }
+    }
+
+    /** Phone controls, "open <app>" and "call <contact>" run the instant the text is final: no queue, no worker hand-off, no Gemini-key read. False = the normal turn handles it. */
+    private fun fireNow(text: String, intent: LocalIntent): Boolean {
+        if (app.latestPrefs.vaniFirst) return false
+        if (intent !is LocalIntent.Control && intent !is LocalIntent.OpenApp && intent !is LocalIntent.CallContact) return false
+        val clean = forMatch(text)
+        if (STOP.matches(clean.trim())) return false
+        live.scope.launch {
+            live.speechReplace("you", text); live.flushSpeech()
+            try { dispatch(intent, clean, null) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Throwable) { say("Something went wrong: ${e.message ?: e.javaClass.simpleName}", ok = false) }
+            if (live.active.value) app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+        }
+        return true
     }
 
     /** The hold ran out with nothing more said: the held text is the request. Gemini transcribes the merged audio when that setting is on. */
@@ -315,6 +317,74 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
         out.write("fmt ".toByteArray()); out.write(i32(16)); out.write(i16(1)); out.write(i16(1)); out.write(i32(rate)); out.write(i32(rate * 2)); out.write(i16(2)); out.write(i16(16))
         out.write("data".toByteArray()); out.write(i32(len)); out.write(pcm)
         return out.toByteArray()
+    }
+
+    // ---------------------------------------------------------------- Android system recogniser
+    /** One utterance at a time, restarted for as long as the mic is on. Paused while Vani talks so it never hears itself. */
+    private fun startSystemMic() {
+        live.micOn.value = true
+        micJob = live.scope.launch(Dispatchers.Main) {
+            val speech = Speech(app)
+            var failures = 0
+            try {
+                delay(150)   // let the wake-word service release the microphone
+                while (isActive) {
+                    if (speaking()) { delay(100); continue }
+                    val done = CompletableDeferred<Pair<String, String?>>()
+                    var lastEvent = System.currentTimeMillis()
+                    var shown = false
+                    val cb = object : Speech.Cb {
+                        override fun onPartial(text: String) {
+                            if (done.isCompleted) return
+                            lastEvent = System.currentTimeMillis(); shown = true
+                            live.scope.launch { live.speechReplace("you", text) }
+                        }
+                        override fun onFinal(text: String) { done.complete(text to null) }
+                        override fun onError(msg: String) { done.complete("" to msg) }
+                        override fun onLevel(rms: Float) {
+                            lastEvent = System.currentTimeMillis()
+                            live.scope.launch { app.overlay.pushLiveLevel((rms / 10f).coerceIn(0f, 1f)) }
+                        }
+                    }
+                    runCatching { speech.start(app.latestPrefs.silenceSec, cb) }
+                        .onFailure { done.complete("" to (it.message ?: it.javaClass.simpleName)) }
+                    while (!done.isCompleted && !speaking() && System.currentTimeMillis() - lastEvent < 15_000) delay(60)
+                    if (!done.isCompleted) {   // Vani started talking, or the recogniser stopped responding: drop this round
+                        done.complete("" to null)
+                        speech.stop()
+                        if (shown) live.speechReplace("you", "")
+                        delay(100)
+                        continue
+                    }
+                    val (text, error) = done.await()
+                    speech.stop()
+                    if (error == null) {
+                        failures = 0
+                        onSystemText(text)
+                    } else if (error == "I didn't hear anything.") {
+                        failures = 0
+                        if (shown) live.speechReplace("you", "")
+                    } else {
+                        failures++
+                        if (failures >= 5 || error == "Microphone permission is missing.") { live.failLocal(error); break }
+                        delay(700L * failures)
+                    }
+                    delay(200)
+                }
+            } finally {
+                speech.stop()
+                live.micOn.value = false
+            }
+        }
+    }
+
+    private suspend fun onSystemText(raw: String) {
+        val t = pretty(raw)
+        val clean = forMatch(t)
+        if (clean.isBlank()) return
+        if (!fireNow(t, app.repo.matcher().match(clean))) {
+            live.speechReplace("you", t); live.flushSpeech(); submit(clean, typed = false)
+        }
     }
 
     fun stopMic() { micJob?.cancel(); micJob = null; live.micOn.value = false }
@@ -376,6 +446,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
     private suspend fun turn(userText: String) {
         app.overlay.setLiveMode(OverlayManager.ORB_WORKING); app.overlay.updateLive("Thinking…")
         val intent = app.repo.matcher().match(userText)   // from memory: no database read
+        if (intent is LocalIntent.Control || intent is LocalIntent.OpenApp || intent is LocalIntent.CallContact) { dispatch(intent, userText, null); return }   // no Gemini-key read (DataStore + Keystore) before a phone command
         if (localBrain || app.settings.geminiKey().isNullOrBlank()) { dispatch(intent, userText, if (localBrain) null else "No Gemini key is saved."); return }
         var skillFailed = false
         if (isFast(intent)) {   // volume, flashlight, open app, saved actions...: instant, no AI round trip

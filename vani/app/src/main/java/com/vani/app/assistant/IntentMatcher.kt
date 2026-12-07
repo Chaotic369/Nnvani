@@ -61,7 +61,7 @@ class IntentMatcher(
         private val emailRx = Regex("""^(?:send\s+(?:an?\s+)?)?(?:email|e-mail|mail|gmail)\s+(?:to\s+)?(.+)$""", RegexOption.IGNORE_CASE)
 
     fun match(spoken: String): LocalIntent {
-        val raw = Phonetics.fixLeading(spoken)   // "opan crome" / "istart timer": repair the garbled verb only, the rest stays as heard
+        val raw = Phonetics.fixLeading(Phonetics.fixWords(spoken))   // "opan crome" / "istart timer": repair the garbled verb only, the rest stays as heard
         var c = norm(raw)
         val c0Len = c.length
         val keepFull = normKeep(raw)

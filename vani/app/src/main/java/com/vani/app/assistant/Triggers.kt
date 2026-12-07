@@ -79,7 +79,7 @@ class LiveService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("live", "Live mode", NotificationManager.IMPORTANCE_LOW))
         val n = NotificationCompat.Builder(this, "live").setSmallIcon(com.vani.app.R.drawable.ic_launcher).setContentTitle("Vani live mode is on")
-            .setContentText(if (local) "Listening on this phone (local mode). Tap to open." else "The microphone is streaming to Gemini. Tap to open.").setOngoing(true)
+            .setContentText(if (system) "Listening with the Android speech recogniser. Tap to open." else if (local) "Listening on this phone (local mode). Tap to open." else "The microphone is streaming to Gemini. Tap to open.").setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
         startForeground(42, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
                 // Wake the display for a few seconds so the Live orb and caption show on the lock screen.
@@ -92,6 +92,7 @@ class LiveService : Service() {
     override fun onDestroy() { runCatching { wake?.release() }; wake = null; super.onDestroy() }
     companion object {
         @Volatile var local = false
+        @Volatile var system = false
         fun start(c: Context) = c.startForegroundService(Intent(c, LiveService::class.java))
         fun stop(c: Context) { c.stopService(Intent(c, LiveService::class.java)) }
     }
@@ -349,9 +350,13 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             fail("Live mode needs the accessibility service. Enable it in Settings > Permissions."); return
         }
         scope.launch {
-            val useLocal = forceLocal || app.settings.prefsNow().liveEngine == "local"
+            val engine = app.settings.prefsNow().liveEngine
+            val useSystem = engine == "system"
+            val useLocal = forceLocal || engine == "local" || useSystem
             val key = app.settings.geminiKey()
-            if (useLocal) {
+            if (useSystem) {
+                if (!android.speech.SpeechRecognizer.isRecognitionAvailable(app)) { fail("This phone has no system speech recogniser. Install or enable one, or pick another Live engine in Settings."); return@launch }
+            } else if (useLocal) {
                 if (!LocalModel.ready(app)) { fail("Local live mode needs the model files: missing ${LocalModel.missing(app).joinToString()}. Import them in Settings > Local live mode."); return@launch }
             } else if (key.isNullOrBlank()) { fail("No Gemini API key saved. Add one in Settings."); return@launch }
             localMode = useLocal; fastVad = true
@@ -371,10 +376,11 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             entries.clear(); buf.setLength(0); lastKind = ""
             playQueue = Channel<ByteArray>(Channel.UNLIMITED)
             LiveService.local = useLocal
+            LiveService.system = useSystem
             runCatching { LiveService.start(app) }   // may be refused from the background; the wake-word service then keeps the process alive
             val ps = app.settings.prefsNow()
             app.overlay.showLive(com.vani.app.executor.OverlayStyle(ps.overlayOpacity, ps.overlayBg, ps.overlayText, ps.overlayRadius, ps.overlayOrb, ps.overlayOutline)) { stop() }
-            if (useLocal) { app.overlay.updateLive("Loading local model…"); local.begin(token) }
+            if (useLocal) { app.overlay.updateLive(if (useSystem) "Starting recogniser…" else "Loading local model…"); local.begin(token) }
             else { app.overlay.updateLive("Connecting…"); connect(key!!, token) }
         }
     }

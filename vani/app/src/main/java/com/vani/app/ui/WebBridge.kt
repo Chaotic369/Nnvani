@@ -85,6 +85,9 @@ class WebBridge(private val a: MainActivity) {
             val have = com.vani.app.assistant.LocalModel.present(app)
             put("ready", have.values.all { it > 0 })
             putJsonArray("files") { have.forEach { (n, sz) -> addJsonObject { put("name", n); put("size", sz) } } }
+            put("importStreaming", com.vani.app.assistant.LocalModel.importStreaming(app))
+            put("active", com.vani.app.assistant.LocalModel.active(app)?.id ?: "")
+            putJsonArray("models") { com.vani.app.assistant.LocalModel.profiles(app).forEach { m -> addJsonObject { put("id", m.id); put("name", m.name); put("kind", m.kind); put("streaming", m.streaming) } } }
         }
 
     fun assistantJson(s: AssistantState): JsonElement = buildJsonObject {
@@ -311,6 +314,9 @@ class WebBridge(private val a: MainActivity) {
                 "localImport" -> { a.localModelLauncher.launch(arrayOf("*/*")); JsonNull }
                 "localClear" -> { if (app.live.active.value) app.live.stop(); com.vani.app.assistant.LocalModel.clear(app); localJson() }
                 "localStatus" -> localJson()
+                "localSelect" -> { if (app.live.active.value) app.live.stop(); com.vani.app.assistant.LocalModel.setActive(app, q.str("id")); localJson() }
+                "localDelete" -> { if (app.live.active.value) app.live.stop(); com.vani.app.assistant.LocalModel.remove(app, q.str("id")); localJson() }
+                "localMode" -> { com.vani.app.assistant.LocalModel.setImportStreaming(app, q["streaming"]!!.jsonPrimitive.boolean); localJson() }
                 "liveState" -> JsonPrimitive(app.live.active.value)
                 "liveSessions" -> LiveHistory.sessionsJson(app)
                 "clearLive" -> { LiveHistory.clear(app); JsonNull }
