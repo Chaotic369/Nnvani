@@ -1,0 +1,11 @@
+# Python 3.10-3.11, an NVIDIA GPU with >= 12 GB (24 GB is comfortable for the 110M model)
+nemo_toolkit[asr]>=2.0
+torch
+onnx
+onnxruntime
+jiwer
+soundfile
+librosa
+numpy
+edge-tts        # synthetic Indian-English voices (needs internet); optional
+sounddevice     # record_prompts.py; optional
