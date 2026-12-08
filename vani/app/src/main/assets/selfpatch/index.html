@@ -104,10 +104,24 @@
 
   /* File View Sidebar */
   #repoSidebar { display:flex; flex-direction:row; gap:4px; flex-shrink:0; }
-  .side-rail { display:flex; flex-direction:column; gap:2px; padding-bottom:22px; z-index:71; }
+  .side-rail { display:flex; flex-direction:column; gap:0; padding-bottom:22px; z-index:71; }
   .side-rail .btn { width:22px; height:26px; background:transparent; border-radius:6px; }
   .side-rail .btn:active { background:rgba(255,255,255,.12); }
-  #sidebarContent { display:flex; flex-direction:column; width:128px; max-height:200px; overflow:hidden; }
+  #sidebarContent { display:flex; flex-direction:column; width:128px; max-height:236px; overflow:hidden; }
+  #repoList { max-height:96px; overflow-y:auto; flex-shrink:0; margin-bottom:4px; padding-bottom:3px; border-bottom:1px solid rgba(255,255,255,.1); }
+  .tree-item .more { border:0; background:transparent; color:#fff; padding:0 5px; font-size:12px; flex-shrink:0; }
+  #sheetBack { position:fixed; inset:0; z-index:80; background:rgba(0,0,0,.65); display:none; align-items:center; justify-content:center; padding:16px; }
+  #sheetBack.open { display:flex; }
+  #sheet { width:100%; max-width:380px; max-height:100%; overflow-y:auto; background:#0f1013; border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:8px; }
+  .sh-head { display:flex; justify-content:space-between; align-items:center; font-weight:600; }
+  .sh-in { width:100%; background:#08080a; border:1px solid rgba(255,255,255,.15); color:#fff; padding:9px 11px; border-radius:8px; font:12px ui-monospace,monospace; -webkit-user-select:auto; user-select:auto; }
+  textarea.sh-in { min-height:130px; resize:vertical; }
+  .sh-btn { border:0; border-radius:8px; background:rgba(255,255,255,.09); color:#fff; padding:9px 12px; font:600 12px system-ui,sans-serif; }
+  .sh-btn.go { background:rgba(57,211,83,.18); color:var(--green); }
+  .sh-btn.on { background:rgba(92,157,255,.22); color:var(--blue); }
+  .sh-btn.bad { background:rgba(248,81,73,.18); color:var(--red); }
+  .sh-row { display:flex; gap:6px; align-items:center; }
+  .sh-row > .grow { flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #sidebarContent.collapsed { display:none; }
   #directoryNav {
     display:none; align-items:center; gap:4px; padding:3px 5px; margin-bottom:3px;
@@ -116,7 +130,7 @@
   #directoryNav.open { display:flex; }
   #directoryNav button { background:transparent; border:0; color:#fff; cursor:pointer; padding:0 3px; font-size:10px; }
   #dirPath { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #fileTreeContainer { display:flex; flex-direction:column; gap:1px; overflow-y:auto; flex:1; max-height:178px; }
+  #fileTreeContainer { display:flex; flex-direction:column; gap:1px; overflow-y:auto; flex:1; min-height:0; }
   .tree-item {
     display:flex; align-items:center; gap:5px; padding:3px 5px; border-radius:5px; cursor:pointer;
     font:9px/14px system-ui,sans-serif; color:#ececec; white-space:nowrap; overflow:hidden;
@@ -259,12 +273,18 @@
           <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
           <span class="btn-lbl" id="repoToggleLbl">Files</span>
         </button>
+        <button class="btn" style="color:var(--green);" onclick="openNewRepo()" title="New"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v6M9 14h6"/></svg><span class="btn-lbl">New</span></button>
+        <button class="btn" style="color:var(--blue);" onclick="uploadPick(false)" title="Upload"><svg viewBox="0 0 24 24"><path d="M14 2H6v20h12V6zM12 18v-7M9 14l3-3 3 3"/></svg><span class="btn-lbl">Upload</span></button>
+        <button class="btn" style="color:#fff;" onclick="uploadPick(true)" title="Folder"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h8v3M3 19l3-8h16l-3 8z"/></svg><span class="btn-lbl">Folder</span></button>
+        <button class="btn" style="color:var(--amber);" onclick="openBulk()" title="Bulk"><svg viewBox="0 0 24 24"><path d="M14 2H6v20h12V6zM12 11v6M9 14h6"/></svg><span class="btn-lbl">Bulk</span></button>
+        <button class="btn" style="color:var(--amber);" onclick="openBranches()" title="Branch"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-11 7"/></svg><span class="btn-lbl">Branch</span></button>
         <button class="btn" id="fullTreeBtn" style="color:var(--teal);" onclick="toggleFullTree()" title="Flat/Tree">
           <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h14"/></svg>
           <span class="btn-lbl">Tree</span>
         </button>
       </div>
       <div id="sidebarContent" class="collapsed">
+        <div id="repoList"></div>
         <div id="directoryNav">
           <button onclick="dirUp()">‹</button>
           <div id="dirPath"></div>
@@ -287,9 +307,9 @@
         <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
         <span class="btn-lbl">Redo</span>
       </button>
-      <button class="btn" id="spBtnDiff" onclick="spCall('openDiff')">
-        <svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
-        <span class="btn-lbl" id="spLblDiff">Diff</span>
+      <button class="btn" style="color:#fff;" onclick="spCall('toggleFullScreen')" title="Full">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+        <span class="btn-lbl">Full</span>
       </button>
       <button class="btn" onclick="spCall('openConfig')">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
@@ -300,21 +320,22 @@
         <svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
         <span class="btn-lbl" id="spLblPush">Push</span>
       </button>
-      <button class="btn" style="color:var(--purple);" onclick="spCall('syncRepo')">
-        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8M3 3v5h5M3 12a9 9 0 0 0 15.5 6.3L21 16M21 21v-5h-5"/></svg>
-        <span class="btn-lbl">Sync</span>
+      <button class="btn" style="color:var(--purple);" onclick="exportActive()" title="Export">
+        <svg viewBox="0 0 24 24"><path d="M5 21h14V8l-5-5H5zM8 21v-7h8v7M8 3v5h6"/></svg>
+        <span class="btn-lbl">Export</span>
       </button>
-      <button class="btn" style="color:var(--blue);" onclick="spCall('checkUpdate')">
+      <button class="btn" style="color:var(--blue);" onclick="openLive()" title="Live">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-        <span class="btn-lbl">Upd</span>
+        <span class="btn-lbl">Live</span>
       </button>
       <button class="btn" id="viewBtn" onclick="toggleViewMode()">
         <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
         <span class="btn-lbl" id="viewLbl">View</span>
       </button>
-      <button class="btn" style="color:var(--teal);" onclick="reloadPreviewFrame()" title="Reload preview">
-        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/></svg>
-        <span class="btn-lbl">Reload</span>
+
+      <button class="btn" style="color:var(--green);" onclick="openActions()" title="Action">
+        <svg viewBox="0 0 24 24"><path d="M14 6l4 4M12 4l8 8-3 3-8-8zM11 11l-7 7 2 2 7-7"/></svg>
+        <span class="btn-lbl">Action</span>
       </button>
 
       <div id="aiWrap">
@@ -330,10 +351,34 @@
           <svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg>
           <span class="btn-lbl">Chunks</span>
         </button>
+      <button class="btn" style="color:var(--purple);" onclick="doPayload()" title="Copy full payload">
+        <svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H3V3h12v2"/></svg>
+        <span class="btn-lbl">Payload</span>
+      </button>
+      <button class="btn" style="color:var(--amber);" onclick="spCall('copyRepair')" title="Repair">
+        <svg viewBox="0 0 24 24"><path d="M14 7a4 4 0 0 1 5-4l-3 3 2 2 3-3a4 4 0 0 1-5 5L8 18l-3 1 1-3z"/></svg>
+        <span class="btn-lbl">Repair</span>
+      </button>
         <button class="btn" id="spBtnAuto" style="color:var(--green);" onclick="spCall('toggleAuto')" title="Toggle Auto Clipboard">
           <svg viewBox="0 0 24 24"><path d="M15 4l5 5-11 11H4v-5L15 4z"/></svg>
           <span class="btn-lbl" id="spLblAuto">Auto</span>
         </button>
+      <button class="btn" id="spBtnDiff" onclick="spCall('openDiff')">
+        <svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
+        <span class="btn-lbl" id="spLblDiff">Diff</span>
+      </button>
+      <button class="btn" style="color:var(--purple);" onclick="spCall('syncRepo')">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8M3 3v5h5M3 12a9 9 0 0 0 15.5 6.3L21 16M21 21v-5h-5"/></svg>
+        <span class="btn-lbl">Sync</span>
+      </button>
+      <button class="btn" style="color:var(--blue);" onclick="spCall('checkUpdate')">
+        <svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>
+        <span class="btn-lbl">Upd</span>
+      </button>
+      <button class="btn" style="color:var(--teal);" onclick="reloadPreviewFrame()" title="Reload preview">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/></svg>
+        <span class="btn-lbl">Reload</span>
+      </button>
         <button class="btn" style="color:var(--purple);" onclick="spCall('openLog')" title="Logs">
           <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
           <span class="btn-lbl">Log</span>
@@ -346,6 +391,8 @@
 
     </div>
   </div>
+
+  <div id="sheetBack"><div id="sheet"></div></div>
 
   <!-- STATUS BAR -->
   <div id="statusBar">
@@ -560,7 +607,7 @@
     sidebarCollapsed = !sidebarCollapsed;
     document.getElementById('sidebarContent').className = sidebarCollapsed ? 'collapsed' : '';
     document.getElementById('repoToggleLbl').textContent = sidebarCollapsed ? 'Files' : 'Hide';
-    if (!sidebarCollapsed) loadFileTree();
+    if (!sidebarCollapsed) { loadFileTree(); loadRepos(); }
     updateMenuPosition();
   }
 
@@ -901,6 +948,205 @@
     loadFileTree();
     loadPreview(true);
     updateStatusBarLocal();
+  }
+
+  // ---------- Repositories, Branches, Bulk, Actions ----------
+  var repoData = null, repoSeq = 0, repoWaiting = {};
+
+  function toast(title, msg, tone) { var b = B(); if (b && b.toast) b.toast(title, msg, tone); }
+
+  function repoCall(action, args, done, fail) {
+    var b = B();
+    if (!b || typeof b.repoCall !== 'function') { toast('NEW APK NEEDED', 'Build and install the update first', 'warn'); return; }
+    var id = 'r' + Date.now() + '_' + (++repoSeq);
+    repoWaiting[id] = { done: done, fail: fail };
+    b.repoCall(id, action, JSON.stringify(args || {}));
+  }
+
+  window.onRepoReply = function (id, res) {
+    var w = repoWaiting[id];
+    if (!w) return;
+    delete repoWaiting[id];
+    if (res.ok) { if (w.done) w.done(res.data); return; }
+    if (w.fail) w.fail(res.error);
+    else if (res.error !== 'Cancelled') toast('FAILED', res.error, 'err');
+  };
+
+  window.onRepoSwitched = function () {
+    codeDirty = false; activeFile = ''; currentDir = ''; previewSig = ''; $codeView.value = '';
+    closeSheet();
+    setTimeout(loadRepos, 300);
+  };
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function button(text, cls, fn) { var e = el('button', 'sh-btn ' + (cls || ''), text); e.onclick = fn; return e; }
+  function input(placeholder, value) { var e = el('input', 'sh-in'); e.placeholder = placeholder; e.value = value || ''; e.autocomplete = 'off'; return e; }
+  function area(placeholder) { var e = el('textarea', 'sh-in'); e.placeholder = placeholder; return e; }
+  function row() { var r = el('div', 'sh-row'); for (var i = 0; i < arguments.length; i++) r.appendChild(arguments[i]); return r; }
+
+  function openSheet(title) {
+    toggleMenu(false);
+    var s = document.getElementById('sheet');
+    s.innerHTML = '';
+    var head = el('div', 'sh-head', title);
+    head.appendChild(button('✕', '', closeSheet));
+    s.appendChild(head);
+    document.getElementById('sheetBack').className = 'open';
+    return s;
+  }
+  function closeSheet() { document.getElementById('sheetBack').className = ''; }
+
+  function unsaved() {
+    if (codeDirty) toast('UNSAVED EDITS', 'Tap Save (or Undo) first', 'warn');
+    return codeDirty;
+  }
+
+  function loadRepos() {
+    var box = document.getElementById('repoList');
+    if (!repoData) box.innerHTML = '<div class="tree-item" style="color:var(--mut);">Loading repos...</div>';
+    repoCall('list', {}, function (d) { repoData = d; renderRepos(); }, function (err) {
+      box.innerHTML = '';
+      box.appendChild(el('div', 'tree-item', err));
+    });
+  }
+
+  function renderRepos() {
+    var box = document.getElementById('repoList');
+    box.innerHTML = '';
+    var cur = repoData.current.toLowerCase();
+    var list = repoData.repos.slice().sort(function (a, b) { return (b.full.toLowerCase() === cur) - (a.full.toLowerCase() === cur); });
+    list.forEach(function (r) {
+      var item = el('div', 'tree-item' + (r.full.toLowerCase() === cur ? ' active' : ''));
+      item.appendChild(el('span', 'nm', r.name));
+      var more = el('button', 'more', '⋮');
+      more.onclick = function (e) { e.stopPropagation(); repoMenu(r); };
+      item.appendChild(more);
+      item.onclick = function () {
+        if (r.full.toLowerCase() === cur || unsaved()) return;
+        repoCall('open', { repo: r.full, branch: r.branch });
+      };
+      box.appendChild(item);
+    });
+    if ($menu.classList.contains('open')) updateMenuPosition();
+  }
+
+  function repoMenu(r) {
+    var s = openSheet(r.full);
+    var after = function () { closeSheet(); loadRepos(); toast('DONE', r.name, 'ok'); };
+    var name = input('new name', r.name);
+    s.appendChild(row(name, button('Rename', '', function () { repoCall('rename', { repo: r.full, name: name.value.trim() }, after); })));
+    s.appendChild(button(r.private ? 'Make public' : 'Make private', '', function () {
+      repoCall('visibility', { repo: r.full, 'private': !r.private }, after);
+    }));
+    s.appendChild(button('Delete repository', 'bad', function () { repoCall('delete', { repo: r.full }, after); }));
+  }
+
+  function openNewRepo() {
+    if (unsaved()) return;
+    var s = openSheet('New Repository');
+    var name = input('my-new-repo');
+    var html = area('Paste your index.html here');
+    var mode = 'empty', isPrivate = true, tabs = {};
+    var vis = button('Private', '', function () { isPrivate = !isPrivate; vis.textContent = isPrivate ? 'Private' : 'Public'; });
+    function pick(m) {
+      mode = m;
+      Object.keys(tabs).forEach(function (k) { tabs[k].className = 'sh-btn grow ' + (k === m ? 'on' : ''); });
+      html.style.display = mode === 'html' ? 'block' : 'none';
+    }
+    var bar = el('div', 'sh-row');
+    [['html', 'Paste HTML'], ['files', 'ZIP / Files'], ['empty', 'Empty']].forEach(function (t) {
+      tabs[t[0]] = button(t[1], 'grow', function () { pick(t[0]); });
+      bar.appendChild(tabs[t[0]]);
+    });
+    s.appendChild(name); s.appendChild(bar); s.appendChild(html);
+    s.appendChild(row(vis, button('Create Repo', 'go grow', function () {
+      repoCall('create', { name: name.value.trim(), mode: mode, html: html.value, 'private': isPrivate }, function () { closeSheet(); });
+    })));
+    pick('empty');
+  }
+
+  function uploadPick(folder) {
+    if (unsaved()) return;
+    toggleMenu(false);
+    repoCall('upload', { folder: folder });
+  }
+
+  function openBulk() {
+    if (unsaved()) return;
+    var s = openSheet('Bulk Create Files & Folders');
+    var t = area('One path per line, or comma separated.\nFolders end with /');
+    s.appendChild(t);
+    s.appendChild(button('Create Files', 'go', function () {
+      repoCall('bulk', { paths: t.value }, function (n) { closeSheet(); toast('CREATED', n + ' new file(s)', 'ok'); });
+    }));
+  }
+
+  function openBranches() {
+    if (unsaved()) return;
+    var s = openSheet('Branches');
+    var status = el('div', '', 'Loading...');
+    s.appendChild(status);
+    repoCall('branches', {}, function (d) {
+      status.remove();
+      d.branches.forEach(function (n) {
+        var isCur = n === d.current;
+        var use = button((isCur ? '✓ ' : '') + n, 'grow ' + (isCur ? 'on' : ''), function () {
+          if (!isCur) repoCall('switchBranch', { name: n });
+        });
+        var r = row(use);
+        if (!isCur) r.appendChild(button('Delete', 'bad', function () { repoCall('deleteBranch', { name: n }, openBranches); }));
+        s.appendChild(r);
+      });
+      var name = input('new-branch (from ' + d.current + ')');
+      s.appendChild(row(name, button('Create', 'go', function () { repoCall('createBranch', { name: name.value.trim() }, openBranches); })));
+    }, function (err) { status.textContent = err; });
+  }
+
+  function openActions() {
+    var s = openSheet('GitHub Actions');
+    var status = el('div', '', 'Loading...');
+    s.appendChild(status);
+    repoCall('workflows', {}, function (d) {
+      status.remove();
+      if (!d.workflows.length) s.appendChild(el('div', '', 'No workflows in this repo.'));
+      d.workflows.forEach(function (w) {
+        s.appendChild(button('▶ ' + w.name, 'go', function () {
+          repoCall('runWorkflow', { workflow: w.id, name: w.name }, function () { toast('STARTED', w.name, 'ok'); setTimeout(openActions, 2500); });
+        }));
+      });
+      d.runs.forEach(function (r) {
+        s.appendChild(button(r.state + ' · ' + r.name, r.state === 'failure' ? 'bad' : '', function () { repoCall('openUrl', { url: r.url }); }));
+      });
+    }, function (err) { status.textContent = err; });
+  }
+
+  function openLive() {
+    repoCall('live', {}, null, function (err) {
+      if (err.indexOf('HTTP 404') !== 0) { toast('LIVE SITE', err, 'err'); return; }
+      var s = openSheet('Live Site');
+      s.appendChild(el('div', '', 'GitHub Pages is not enabled for this repo.'));
+      s.appendChild(button('Enable Pages', 'go', function () {
+        repoCall('enablePages', {}, function () { closeSheet(); toast('PAGES ENABLED', 'Wait a minute, then tap Live again', 'ok'); });
+      }));
+    });
+  }
+
+  function exportActive() {
+    var path = viewMode === 'code' ? activeFile : previewFile;
+    var b = B();
+    if (!b || typeof b.exportFile !== 'function') { toast('NEW APK NEEDED', 'Build and install the update first', 'warn'); return; }
+    if (unsaved()) return;
+    b.exportFile(path || '');
+  }
+
+  function doPayload() {
+    var b = B();
+    if (b && typeof b.makePayload === 'function') b.makePayload(document.getElementById('aiInstruction').value || '', true);
   }
 
   window.onNativeEvent = function () { renderStatus(); };
