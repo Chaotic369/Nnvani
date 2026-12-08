@@ -730,7 +730,7 @@ $('orb').setAttribute('aria-label','Talk to Vani');
 const ph=$('ph'),cv=document.createElement('canvas');cv.id='bgfx';cv.setAttribute('aria-hidden','true');ph.prepend(cv);
 const x=cv.getContext('2d'),G=28,still=(matchMedia('(prefers-reduced-motion:reduce)').matches||!!(window.VaniNative&&VaniNative.powerSave()));let W=0,H=0,T=null,waves=[],t=0,last=0,col='',spin=0,speed=1;const m={x:0,y:0,s:0};
 function color(){col=getComputedStyle(ph).getPropertyValue('--red').trim()}
-function size(){const d=Math.min(2,window.devicePixelRatio||1);W=ph.clientWidth;H=ph.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);if(still)paint()}
+function size(){const d=Math.min(1.25,window.devicePixelRatio||1);W=ph.clientWidth;H=ph.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);if(still)paint()}
 var SP=[.5,.32,.2];
 var TX=SP.map(function(_,n){var c=document.createElement('canvas');c.width=c.height=512;var q=c.getContext('2d'),inner=86+n*45;q.globalCompositeOperation='lighter';
 for(var i=0;i<80;i++){var u=Math.random(),rad=inner+u*80,a=Math.random()*Math.PI*2,len=.5+Math.random()*1.6,al=Math.sin(Math.PI*(.06+u*.9))*(.34-n*.08);
@@ -771,7 +771,9 @@ x.strokeStyle=col;x.lineWidth=1;for(const w of waves){x.globalAlpha=w.a*.25;x.be
 x.globalAlpha=1}
 const paths=$('orb').querySelectorAll('.geo path');
 function turn(){paths.forEach((p,i)=>p.setAttribute('transform','rotate('+(spin*(i<4?4:i<7?-6:2)).toFixed(3)+' 50 50)'))}
-function frame(now){const dt=Math.min(.05,(now-(last||now))/1000);last=now;t+=dt;
+function frame(now){const home=$('home').classList.contains('on');
+if(document.hidden||now-last<(home?31:95)){requestAnimationFrame(frame);return}
+const dt=Math.min(.1,(now-(last||now))/1000);last=now;t+=dt;
 speed+=(((ph.classList.contains('musicon')||ph.classList.contains('speaking')||performance.now()<tapUntil||(holdPt&&holdOrb))?6:$('orb').classList.contains('live')?3:1)-speed)*Math.min(1,dt*2);spin+=dt*speed;
 const e=Math.min(1,dt*4);if(T){m.x+=(T.x-m.x)*e;m.y+=(T.y-m.y)*e}m.s+=((T?1:0)-m.s)*e;
 waves.forEach(w=>{w.r+=dt*130;w.a*=Math.exp(-dt/1.4)});waves=waves.filter(w=>w.a>.03);
@@ -785,7 +787,7 @@ var wy=.13*Math.sin(t*.109+wp[7])+.06*Math.sin(t*.187+wp[8]);
 var dd=DR-wr;dd-=Math.round(dd/6.283185)*6.283185;
 var rt=1-Math.exp(-dt*.9);
 DR=wr+dd*(1-rt);DT+=(wt-DT)*rt;WN.cx+=(wx-WN.cx)*rt;WN.cy+=(wy-WN.cy)*rt}
-paint();turn();requestAnimationFrame(frame)}
+paint();if(home)turn();requestAnimationFrame(frame)}
 function at(e){const r=ph.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
 function aim(e){T=at(e);if(m.s<.05){m.x=T.x;m.y=T.y}}
 const off=()=>{T=null};
@@ -806,7 +808,7 @@ function stamp(c,p,rad,al){if(al<.002)return;x.globalAlpha=Math.min(1,al);x.draw
 return function(h){x.save();x.globalCompositeOperation='lighter';
 beams.forEach(function(b){if(b.last!==undefined)b.p=b.last+(b.p-b.last)*.6;b.last=b.p;var head=sm(b.p),tail=sm(b.p-.45);if(head-tail<.001)return;
 var prev=path(h,b,tail),fade=sm(b.p*4),al=0,rad=0;
-for(var i=1;i<=180;i++){var f=i/180,pt=path(h,b,tail+(head-tail)*f),ds=Math.hypot(pt[0]-prev[0],pt[1]-prev[1]),near=sm((pt[2]-h.R)/(h.R*.7));
+for(var i=1;i<=70;i++){var f=i/70,pt=path(h,b,tail+(head-tail)*f),ds=Math.hypot(pt[0]-prev[0],pt[1]-prev[1]),near=sm((pt[2]-h.R)/(h.R*.7));
 al=Math.pow(f,1.8)*fade*sm((pt[2]-h.R)/(h.R*.45));rad=(3+9*f)*(.45+.55*near);
 stamp(SG,pt,rad*1.8,al*.18*Math.min(1,ds/(rad*.36)));
 stamp(SW,pt,rad*.6,al*.36*Math.min(1,ds/(rad*.13)));
@@ -860,7 +862,7 @@ x.strokeStyle='#fbeaff';x.lineWidth=1.4;x.globalAlpha=lit.k*.9;x.stroke();
 x.restore();
 disk(lit,true);
 var geo=$('orb').querySelector('.geo');
-if(geo)geo.style.filter=amt>.02?'brightness('+(1+amt*.15).toFixed(2)+') drop-shadow(0 0 '+(amt*1.5).toFixed(1)+'px #f5b8ff)':''}
+if(geo)geo.style.filter=amt>.02?'brightness('+(1+amt*.15).toFixed(1)+')':''}
 })(drawBeams);
 drawBeams=(function(base){
 var energy=0,level=0,prevT=0;
@@ -1670,7 +1672,7 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
   IC.mplay='<path d="M9 5l11 7-11 7z" fill="currentColor" stroke-linejoin="round"/>';
   IC.mpause='<rect x="7" y="5" width="3" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="3" height="14" rx="1" fill="currentColor"/>';
   const css=[
-    '.np{display:flex;flex-direction:column;padding:10px 12px 10px 10px;border-radius:24px;background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);position:relative;overflow:hidden;flex:none}',
+    '.np{display:flex;flex-direction:column;padding:10px 12px 10px 10px;border-radius:24px;background:rgba(255,255,255,.05);position:relative;overflow:hidden;flex:none}',
     '.nph{display:flex;align-items:center;gap:12px;position:relative;cursor:pointer}',
     '.np[hidden]{display:none!important}',
     '.np::before{content:"";position:absolute;inset:0;background:var(--npg,transparent);opacity:.12;pointer-events:none}',
@@ -1716,9 +1718,7 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
     '.npxb{justify-self:end;margin-right:2px;width:34px;height:34px;display:grid;place-items:center;background:none!important;padding:0;opacity:.6}',
     '.npxb:active{opacity:1}',
     '.npxb svg.i{width:18px;height:18px;color:#fff}',
-    '#ph.musicon #bgfx{filter:hue-rotate(calc(var(--hue,0deg) + var(--vzh,0deg))) saturate(1.2)!important}',
     '#ph.musicon #edgefx{filter:hue-rotate(var(--vzh,0deg))!important}',
-    '#ph.musicon .orbw{filter:hue-rotate(var(--vzh,0deg)) drop-shadow(0 0 14px var(--ac))}',
     '@media(prefers-reduced-motion:reduce){.npa.on{animation:none}}'
   ].join('\n');
   const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
@@ -1783,8 +1783,11 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
   ACT.mNext=()=>{native('mediaCtl',{c:'next'}).then(()=>setTimeout(poll,450)).catch(fail)};
   ACT.mPlay=()=>{if(media){media.playing=!media.playing;nk=''}upd();native('mediaCtl',{c:'toggle'}).then(()=>setTimeout(poll,500)).catch(fail)};
 
-  function loop(now){
-    const pl=!!(media&&media.playing);
+  let loopLast=0;
+    function loop(now){
+      if(document.hidden||now-loopLast<95){requestAnimationFrame(loop);return}
+      loopLast=now;
+      const pl=!!(media&&media.playing);
     if(ph.classList.contains('musicon')!==pl)ph.classList.toggle('musicon',pl);
     if(pl){
       const s=now/1000,bt=Math.pow(Math.max(0,Math.sin(s*2.1*6.2832)),2),sw=Math.sin(s*.65)*95+bt*22;
