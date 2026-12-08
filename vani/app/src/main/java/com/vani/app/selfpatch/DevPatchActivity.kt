@@ -1729,16 +1729,92 @@ class DevPatchActivity : Activity() {
     }
 
     private fun showLogDialog() {
-            val recent = engine.getRecentLogs(40)
+            val recent = engine.getRecentLogs(100)
             val txt = if (recent.isEmpty()) "(log empty)" else recent.joinToString("\n")
-        AlertDialog.Builder(this)
-            .setTitle("SelfPatch Log")
-            .setMessage(txt)
-            .setPositiveButton("Copy Log") { _, _ ->
+            val dlg = android.app.Dialog(this)
+            dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            val pad = (14 * dp).toInt()
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad, pad, pad)
+                background = boxBg(Color.parseColor("#F20F1013"), Color.WHITE, 18f)
+            }
+            card.addView(TextView(this).apply {
+                text = "Log  ·  ${recent.size}"
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setPadding(0, 0, 0, pad / 2)
+            })
+
+            val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            if (recent.isEmpty()) {
+                list.addView(TextView(this).apply {
+                    text = "Nothing logged yet."
+                    setTextColor(Color.parseColor("#7A7A85"))
+                })
+            }
+            recent.asReversed().forEach { line ->
+                val parts = line.split(" ", limit = 3)
+                val time = parts.getOrElse(0) { "" }
+                val kind = parts.getOrElse(1) { "" }
+                val msg = parts.getOrElse(2) { "" }
+                val tone = Color.parseColor(
+                    when {
+                        kind.contains("ERR") -> "#F85149"
+                        kind.contains("REJECT") -> "#E3B341"
+                        kind == "PATCH" || kind == "EDIT" || kind == "UPDATE" -> "#39D353"
+                        kind == "PUSH" || kind == "BUILD" -> "#5C9DFF"
+                        else -> "#2DD4BF"
+                    }
+                )
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding((10 * dp).toInt(), (8 * dp).toInt(), (10 * dp).toInt(), (8 * dp).toInt())
+                    background = boxBg(Color.parseColor("#1A1B20"), Color.WHITE, 10f)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = (6 * dp).toInt() }
+                }
+                row.addView(TextView(this).apply {
+                    text = "$kind   $time"
+                    textSize = 10f
+                    setTextColor(tone)
+                    setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                })
+                row.addView(TextView(this).apply {
+                    text = msg
+                    textSize = 11.5f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(Color.parseColor("#ECECEC"))
+                    setTextIsSelectable(true)
+                })
+                list.addView(row)
+            }
+            val scroll = android.widget.ScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+                addView(list)
+            }
+            card.addView(scroll)
+
+            val buttons = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                setPadding(0, pad / 2, 0, 0)
+            }
+            buttons.addView(pillBtn("COPY") {
                 copyText(txt)
                 flash("COPIED", "Log copied to clipboard", "info", 1600)
-            }
-            .setNegativeButton("Close", null)
-            .show()
-    }
+            })
+            buttons.addView(pillBtn("CLOSE") { dlg.dismiss() })
+            card.addView(buttons)
+
+            dlg.setContentView(card)
+            dlg.show()
+            dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            val screen = resources.displayMetrics
+            dlg.window?.setLayout((screen.widthPixels * 0.92f).toInt(), (screen.heightPixels * 0.72f).toInt())
+        }
 }
