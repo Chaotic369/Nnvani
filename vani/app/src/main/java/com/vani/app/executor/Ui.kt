@@ -31,6 +31,7 @@ interface UiNode {
     val longClickable: Boolean get() = false
     /** null = not a checkable control. */
     val checked: Boolean? get() = null
+    val selected: Boolean get() = false
     val focused: Boolean get() = false
     val enabled: Boolean get() = true
     val visible: Boolean get() = true
@@ -104,6 +105,8 @@ interface ScreenDriver {
         suspend fun ocrLines(): List<OcrLine> = emptyList()
         /** Presses Enter/Search: IME action on the focused field, then a search/go button, then a tap near the keyboard's action key. */
         suspend fun submit(): Boolean = false
+        /** Secondary Enter/Search fallback (e.g. tapping the soft keyboard action key) when [submit] returned true without changing the screen. */
+        suspend fun submitFallback(): Boolean = false
         suspend fun openUrl(url: String, packageName: String? = null): Boolean = false
         suspend fun webSearch(query: String, packageName: String? = null): Boolean = false
         /** Screenshot + OCR lookup of visible text; returns its centre in screen pixels, or null. */
@@ -116,7 +119,14 @@ fun com.vani.app.data.Target?.isSet(): Boolean = this != null && (!viewId.isNull
 
 fun UiNode.walk(): Sequence<UiNode> = sequence { yield(this@walk); for (c in children) yieldAll(c.walk()) }
 
-fun UiNode.signature(): Int = walk().fold(17) { h, n -> 31 * h + (n.text ?: "").hashCode() + 7 * (n.viewId ?: "").hashCode() + n.bounds.hashCode() + 13 * (n.contentDesc ?: "").hashCode() + 3 * (n.checked?.hashCode() ?: 0) }
+fun UiNode.signature(): Int = walk().fold(17) { h, n ->
+    var acc = 31 * h + (n.text ?: "").hashCode() + 7 * (n.viewId ?: "").hashCode() + n.bounds.hashCode() + 13 * (n.contentDesc ?: "").hashCode() + 3 * (n.checked?.hashCode() ?: 0)
+    if (n.focused) acc = acc xor 0x101
+    if (n.selected) acc = acc xor 0x203
+    if (!n.enabled) acc = acc xor 0x407
+    if (!n.visible) acc = acc xor 0x809
+    acc
+}
 
 data class Match(val node: UiNode?, val x: Int, val y: Int, val how: String)
 

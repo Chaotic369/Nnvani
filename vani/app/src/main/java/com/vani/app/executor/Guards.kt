@@ -36,8 +36,13 @@ object Guards {
 
     private fun sameLabel(n: UiNode, label: String): Boolean {
         val a = norm(n.text); val b = norm(n.contentDesc)
-        return (a.isNotEmpty() && (a.contains(label) || (a.length >= 2 && label.contains(a)))) ||
-            (b.isNotEmpty() && (b.contains(label) || (b.length >= 2 && label.contains(b))))
+        val parts = if (label.contains(" · ")) label.split(" · ").map { it.trim() }.filter { it.length >= 2 } else emptyList()
+        fun hit(s: String): Boolean {
+            if (s.isEmpty()) return false
+            if (s.contains(label) || (s.length >= 2 && label.contains(s))) return true
+            return parts.isNotEmpty() && parts.any { p -> s.contains(p) || (s.length >= 2 && p.contains(s)) }
+        }
+        return hit(a) || hit(b)
     }
 
     sealed interface IndexCheck {
@@ -55,6 +60,11 @@ object Guards {
             val (w, h) = size
             val all = root.walk().filter { visibleOnScreen(it, w, h) }.toList()
             val under = all.filter { it.bounds.l <= e.cx && e.cx <= it.bounds.r && it.bounds.t <= e.cy && e.cy <= it.bounds.b }
+            val hasBox = e.bounds.r > e.bounds.l && e.bounds.b > e.bounds.t
+            val near = if (hasBox) all.filter {
+                (it.bounds.l <= e.cx && e.cx <= it.bounds.r && it.bounds.t <= e.cy && e.cy <= it.bounds.b) ||
+                    (it.bounds.cx in e.bounds.l..e.bounds.r && it.bounds.cy in e.bounds.t..e.bounds.b)
+            } else under
             val label = norm(e.label)
             val id = e.target.viewId?.takeIf { it.isNotBlank() }
             fun centreOf(n: UiNode): IndexCheck.Moved { val c = n.bounds.clip(w, h); return IndexCheck.Moved(c.cx, c.cy) }
@@ -62,13 +72,17 @@ object Guards {
                 e.editable -> if (under.any { it.editable }) IndexCheck.Same()
                     else all.filter { it.editable }.let { f -> if (f.size == 1) centreOf(f.first()) else IndexCheck.Gone("the text field #${e.idx} is no longer there") }
                 label.isNotEmpty() -> when {
-                    under.any { sameLabel(it, label) } -> IndexCheck.Same()
+                    near.any { sameLabel(it, label) } -> IndexCheck.Same()
                     else -> all.filter { sameLabel(it, label) }.let { hits ->
                         val exact = hits.filter { norm(it.text) == label || norm(it.contentDesc) == label }
                         val pool = exact.ifEmpty { hits }
+                        val distinct = ArrayList<UiNode>()
+                        for (n in pool.sortedByDescending { it.bounds.area }) {
+                            if (distinct.none { k -> n.bounds.cx in k.bounds.l..k.bounds.r && n.bounds.cy in k.bounds.t..k.bounds.b }) distinct += n
+                        }
                         // Moved only when it is unambiguous; two look-alikes could be a different row.
-                        if (pool.size == 1) centreOf(pool.first())
-                        else IndexCheck.Gone("#${e.idx} \"${label.take(40)}\" is no longer at that place" + if (pool.size > 1) " and ${pool.size} similar elements exist now" else "")
+                        if (distinct.size == 1) centreOf(distinct.first())
+                        else IndexCheck.Gone("#${e.idx} \"${label.take(40)}\" is no longer at that place" + if (distinct.size > 1) " and ${distinct.size} similar elements exist now" else "")
                     }
                 }
                 id != null -> when {

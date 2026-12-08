@@ -198,10 +198,12 @@ object ScreenOcr {
             return android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)
         }
 
-        /** Centre of the best matching on-screen text line or word for [label], in screen pixels (exact > word > substring). */
+        /** Centre of the best matching on-screen text line or word for [label], in screen pixels (exact > whole-word > substring). */
         suspend fun find(service: AccessibilityService, label: String): Pair<Int, Int>? {
             val bmp = screenshot(service) ?: return null
             val q = label.trim()
+            if (q.isEmpty()) return null
+            val wordRx = Regex("(?i)(?<![\\p{L}\\p{N}])" + Regex.escape(q) + "(?![\\p{L}\\p{N}])")
             val recognizer = sharedRecognizer
             return try {
                 suspendCancellableCoroutine { c ->
@@ -213,13 +215,15 @@ object ScreenOcr {
                                 val lt = l.text.trim()
                                 when {
                                     lt.equals(q, true) -> offer(l.boundingBox, 0)
-                                    lt.contains(q, true) -> offer(l.boundingBox, 2)
+                                    wordRx.containsMatchIn(lt) -> offer(l.boundingBox, 2)
+                                    q.length >= 3 && lt.contains(q, true) -> offer(l.boundingBox, 4)
                                 }
                                 for (el in l.elements) {
                                     val et = el.text.trim()
                                     when {
                                         et.equals(q, true) -> offer(el.boundingBox, 1)
-                                        et.contains(q, true) -> offer(el.boundingBox, 3)
+                                        q.length >= 3 && et.startsWith(q, true) -> offer(el.boundingBox, 3)
+                                        q.length >= 4 && et.contains(q, true) -> offer(el.boundingBox, 5)
                                     }
                                 }
                             }

@@ -29,6 +29,7 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
     override val clickable get() = n.isClickable
         override val longClickable get() = n.isLongClickable
         override val checked: Boolean? get() = if (n.isCheckable) n.isChecked else null
+        override val selected get() = n.isSelected
         override val focused get() = n.isFocused
         override val enabled get() = n.isEnabled
         override val visible get() = n.isVisibleToUser
@@ -47,8 +48,16 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
         override fun copy() = n.performAction(AccessibilityNodeInfo.ACTION_COPY)
         override fun cut() = n.performAction(AccessibilityNodeInfo.ACTION_CUT)
         override fun paste() = n.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        private fun clickableAncestor(): AccessibilityNodeInfo? { var c: AccessibilityNodeInfo? = n; while (c != null && !c.isClickable) c = c.parent; return c }
-        private fun longClickableAncestor(): AccessibilityNodeInfo? { var c: AccessibilityNodeInfo? = n; while (c != null && !c.isLongClickable) c = c.parent; return c }
+        private fun clickableAncestor(): AccessibilityNodeInfo? {
+            var c: AccessibilityNodeInfo? = n
+            while (c != null && !c.isClickable && c.actionList.none { it.id == AccessibilityNodeInfo.ACTION_CLICK }) c = c.parent
+            return c
+        }
+        private fun longClickableAncestor(): AccessibilityNodeInfo? {
+            var c: AccessibilityNodeInfo? = n
+            while (c != null && !c.isLongClickable && c.actionList.none { it.id == AccessibilityNodeInfo.ACTION_LONG_CLICK }) c = c.parent
+            return c
+        }
         override fun click() = clickableAncestor()?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
         override fun longClick() = (longClickableAncestor() ?: n).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
     override fun setText(value: String): Boolean {
@@ -69,6 +78,7 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
                 val c = ctx ?: return false
                 if (!ClipboardPaste.copy(c, value)) return false
                 n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 val len = if (showingHint) 0 else (n.text?.length ?: 0)
                 if (len > 0) {
                     n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
@@ -182,7 +192,8 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
                     if (r.packageName?.toString() == packageName) continue
                     if (win.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) {
                         val rb = Rect(); win.getBoundsInScreen(rb)
-                        if (rb.height() < h * 0.25f) continue   // skip thin status/nav bars
+                        val isEdgeBar = (rb.top <= 4 || rb.bottom >= h - 4) && rb.height() < h * 0.12f
+                        if (isEdgeBar) continue   // skip thin status/nav bars while keeping system dialogs & share/download sheets
                     }
                     roots += r
                 }
@@ -218,21 +229,25 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
             override suspend fun tapAt(x: Int, y: Int): Boolean {
                 val (w, h) = realScreenSize()
                 val (fx, fy) = clampPt(x, y, w, h)
-                return gesture(Path().apply { moveTo(fx, fy) }, 70)
+                return gesture(Path().apply { moveTo(fx, fy) }, 80)
             }
 
             override suspend fun doubleTapAt(x: Int, y: Int): Boolean {
                 val (w, h) = realScreenSize()
                 val (fx, fy) = clampPt(x, y, w, h)
-                if (!gesture(Path().apply { moveTo(fx, fy) }, 55)) return false
-                delay(85)
-                return gesture(Path().apply { moveTo(fx, fy) }, 55)
+                return withPassThrough {
+                    val s1 = GestureDescription.StrokeDescription(Path().apply { moveTo(fx, fy) }, 0, 55)
+                    if (!dispatchStrokesRaw(listOf(s1))) return@withPassThrough false
+                    delay(70)
+                    val s2 = GestureDescription.StrokeDescription(Path().apply { moveTo(fx, fy) }, 0, 55)
+                    dispatchStrokesRaw(listOf(s2))
+                }
             }
 
             override suspend fun longPressAt(x: Int, y: Int): Boolean {
                 val (w, h) = realScreenSize()
                 val (fx, fy) = clampPt(x, y, w, h)
-                return gesture(Path().apply { moveTo(fx, fy) }, 700)
+                return gesture(Path().apply { moveTo(fx, fy) }, 750)
             }
 
             override suspend fun holdAt(x: Int, y: Int, durationMs: Long): Boolean {
@@ -242,17 +257,17 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
             }
 
             override suspend fun swipe(direction: String, gentle: Boolean): Boolean {
-                val (w, h) = realScreenSize(); val p = Path()
+                val (w, h) = realScreenSize()
                 // Stay inside safe margins: away from top pull-to-refresh, bottom home bar, and left/right edge-back zones.
-                val a = if (gentle) .35f else .24f; val b = if (gentle) .65f else .76f
+                val aUp = if (gentle) .35f else .24f; val aDown = if (gentle) .36f else .28f
+                val b = if (gentle) .65f else .76f
                 val hL = if (gentle) .22f else .18f; val hR = if (gentle) .78f else .82f
-                when (direction) {
-                    "up" -> { p.moveTo(w / 2f, h * b); p.lineTo(w / 2f, h * a) }
-                    "down" -> { p.moveTo(w / 2f, h * a); p.lineTo(w / 2f, h * b) }
-                    "left" -> { p.moveTo(w * hR, h / 2f); p.lineTo(w * hL, h / 2f) }
-                    else -> { p.moveTo(w * hL, h / 2f); p.lineTo(w * hR, h / 2f) }
+                return when (direction) {
+                    "up" -> swipeBy(w / 2, (h * b).toInt(), w / 2, (h * aUp).toInt(), 340)
+                    "down" -> swipeBy(w / 2, (h * aDown).toInt(), w / 2, (h * b).toInt(), 340)
+                    "left" -> swipeBy((w * hR).toInt(), h / 2, (w * hL).toInt(), h / 2, 340)
+                    else -> swipeBy((w * hL).toInt(), h / 2, (w * hR).toInt(), h / 2, 340)
                 }
-                return gesture(p, 320)
             }
 
             override suspend fun back() = performGlobalAction(GLOBAL_ACTION_BACK)
@@ -261,7 +276,18 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
                 val (w, h) = realScreenSize()
                 val (fx1, fy1) = clampPt(x1, y1, w, h)
                 val (fx2, fy2) = clampPt(x2, y2, w, h)
-                return gesture(Path().apply { moveTo(fx1, fy1); lineTo(fx2, fy2) }, durationMs.coerceIn(60, 3500))
+                val dur = durationMs.coerceIn(60, 3500)
+                // Controlled scrolls (>=260ms) finish with a brief 65ms stationary brake so VelocityTracker does not fling past the target.
+                if (dur >= 260L && Build.VERSION.SDK_INT >= 26) {
+                    return withPassThrough {
+                        val move = GestureDescription.StrokeDescription(Path().apply { moveTo(fx1, fy1); lineTo(fx2, fy2) }, 0, dur, true)
+                        if (!dispatchStrokesRaw(listOf(move))) return@withPassThrough false
+                        val bx = (fx2 + 0.2f).coerceAtMost((w - 2).toFloat())
+                        val brake = move.continueStroke(Path().apply { moveTo(fx2, fy2); lineTo(bx, fy2) }, 0, 65L, false)
+                        dispatchStrokesRaw(listOf(brake))
+                    }
+                }
+                return gesture(Path().apply { moveTo(fx1, fy1); lineTo(fx2, fy2) }, dur)
             }
 
             override suspend fun dragHold(x1: Int, y1: Int, x2: Int, y2: Int, holdMs: Long, moveMs: Long): Boolean =
@@ -370,15 +396,20 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
             // 1) the keyboard's own Enter/Search action on the focused field
             val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             if (field != null && RealNode(field, this@VaniAccessibilityService).imeEnter()) return true
-            // 2) an on-screen Search / Go button
+            // 2) an on-screen non-editable Search / Go / Done button (never click the EditText itself)
             val labels = listOf("Search", "Go", "Done")
             for (l in labels) {
-                val hit = root.findAccessibilityNodeInfosByText(l)?.firstOrNull { (it.isClickable || it.parent?.isClickable == true) && (it.text?.toString().equals(l, true) || it.contentDescription?.toString().equals(l, true)) }
+                val hit = root.findAccessibilityNodeInfosByText(l)?.firstOrNull {
+                    !it.isEditable && it.parent?.isEditable != true &&
+                        (it.isClickable || it.parent?.isClickable == true) &&
+                        (it.text?.toString().equals(l, true) || it.contentDescription?.toString().equals(l, true))
+                }
                 if (hit != null && RealNode(hit, this@VaniAccessibilityService).click()) return true
             }
             // 3) last resort: tap where the keyboard's action key normally sits
             return tapKeyboardAction()
         }
+        override suspend fun submitFallback(): Boolean = tapKeyboardAction()
         override suspend fun openUrl(url: String, packageName: String?) = IntentBypass.openUrl(this@VaniAccessibilityService, url, packageName)
         override suspend fun webSearch(query: String, packageName: String?) = IntentBypass.searchWeb(this@VaniAccessibilityService, query, packageName)
         override suspend fun ocrFind(label: String) = ScreenOcr.find(this@VaniAccessibilityService, label)

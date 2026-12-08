@@ -33,7 +33,28 @@ object ScreenReader {
     private const val MAX_CHARS = 12000
 
     private fun clean(s: String?) = (s ?: "").replace(Regex("\\s+"), " ").trim()
-    private fun own(n: UiNode) = clean(n.text).ifEmpty { clean(n.contentDesc) }.take(80)
+    private fun own(n: UiNode): String {
+        val t = clean(n.text)
+        val d = clean(n.contentDesc)
+        return when {
+            t.isEmpty() -> d.take(90)
+            d.isEmpty() || t.equals(d, true) || t.contains(d, true) -> t.take(90)
+            d.contains(t, true) -> d.take(90)
+            else -> "$t ($d)".take(90)
+        }
+    }
+
+    private fun isLoaderNode(n: UiNode, cls: String): Boolean {
+        if (cls.contains("Seek", true) || cls.contains("Slider", true)) return false
+        if (cls.contains("ProgressBar", true)) return true
+        val id = n.viewId?.substringAfter(":id/").orEmpty()
+        if (id.equals("progress", true) || id.contains("loading", true) || id.contains("spinner", true)) return true
+        if (!n.editable && !n.clickable) {
+            val l = own(n).lowercase()
+            if (l == "loading" || l == "loading..." || l == "please wait" || l == "please wait..." || l == "searching..." || l == "fetching...") return true
+        }
+        return false
+    }
 
     private fun role(n: UiNode): String {
         val c = n.className?.substringAfterLast('.') ?: ""
@@ -91,6 +112,7 @@ object ScreenReader {
                 }
                 val kbTop = d.keyboardTop()
                 val out = ArrayList<IndexedNode>(); val sb = StringBuilder()
+                val seen = HashSet<String>()
                 var visited = 0; var rawVisited = 0; var omitted = 0; var focusLabel = ""
                 var webFound = false; var loaderFound = false
                 fun visit(n: UiNode) {
@@ -99,7 +121,7 @@ object ScreenReader {
                     if (visited++ > MAX_VISIT) return
                     val cls = n.className?.substringAfterLast('.') ?: ""
                     if (cls.contains("WebView", true)) webFound = true
-                    if (cls.contains("ProgressBar", true)) loaderFound = true
+                    if (isLoaderNode(n, cls)) loaderFound = true
                     var label = own(n)
                     val isImg = cls.contains("Image")
                     val interactive = n.clickable || n.longClickable || n.editable || n.scrollable || n.checked != null
@@ -111,13 +133,16 @@ object ScreenReader {
                     val rawB = n.bounds
                     val onScreen = rawB.r > rawB.l && rawB.b > rawB.t && rawB.r > 0 && rawB.l < w && rawB.b > 0 && rawB.t < h
                     val b = if (onScreen) rawB.clip(w, h) else rawB
-                    if ((label.isNotEmpty() || interactive || (isImg && b.area >= 3600)) && onScreen) {
+                    val dupKey = if (!n.editable && label.isNotEmpty()) "${b.l / 4},${b.t / 4},${b.r / 4},${b.b / 4}|${label.lowercase()}" else null
+                    val skipDup = dupKey != null && !seen.add(dupKey)
+                    if (!skipDup && (label.isNotEmpty() || interactive || (isImg && b.area >= 3600)) && onScreen) {
                         if (out.size >= maxOut) omitted++ else {
                             val idx = out.size + 1
                             val nx = "%.2f".format(b.cx.toFloat() / w); val ny = "%.2f".format(b.cy.toFloat() / h)
                             val id = n.viewId?.substringAfter(":id/")
                             val flags = buildList {
                                 if (n.focused) { add("focused"); if (n.editable) focusLabel = label.ifEmpty { "input" } }
+                                if (n.selected) add("selected")
                                 n.checked?.let { add(if (it) "checked" else "unchecked") }
                                 if (!n.enabled) add("disabled")
                                 if (n.editable && n.showingHint) add("empty")

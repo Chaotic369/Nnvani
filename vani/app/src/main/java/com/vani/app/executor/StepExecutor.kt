@@ -226,6 +226,7 @@ class StepExecutor(
                                         onResolved?.invoke(step, m)
                                         val before = driver.root()?.signature()
                                         val pkgBefore = driver.currentPackage()
+                                        val kbBefore = driver.keyboardTop()
                             val isDouble = step.type == StepType.TAP && step.mode.equals("double", true)
                             var usedNodeClick = false
                             val ok = when {
@@ -250,13 +251,19 @@ class StepExecutor(
                             }
                             if (!ok) throw StepFailure("The system rejected the ${step.type.label.lowercase()} at (${m.x}, ${m.y})")
                             val checkLimit = minOf(step.timeoutMs, 1200)
-                            var changed = waitFor(if (!isDouble && step.type == StepType.TAP && !usedNodeClick && m.node != null) minOf(checkLimit, 500) else checkLimit) {
-                                driver.root()?.signature() != before || driver.currentPackage() != pkgBefore
+                            val canEscalateTap = !isDouble && step.type == StepType.TAP && !usedNodeClick && m.node != null
+                            val canEscalateHold = (step.type == StepType.LONG_PRESS || step.type == StepType.HOLD) && m.node != null
+                            var changed = waitFor(if (canEscalateTap || canEscalateHold) minOf(checkLimit, 550) else checkLimit) {
+                                driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore
                             }
-                            // Escalation ladder: if a coordinate tap had no effect and we have a real node, try ACTION_CLICK before giving up.
-                            if (changed == null && !isDouble && step.type == StepType.TAP && !usedNodeClick && m.node != null) {
-                                if (m.node.click()) {
-                                    changed = waitFor(minOf(checkLimit, 700)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
+                            // Escalation ladder: if a coordinate tap/hold had no effect and we have a real node, try ACTION_CLICK / ACTION_LONG_CLICK before giving up.
+                            if (changed == null && canEscalateTap) {
+                                if (m.node!!.click()) {
+                                    changed = waitFor(minOf(checkLimit, 700)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
+                                }
+                            } else if (changed == null && canEscalateHold) {
+                                if (m.node!!.longClick()) {
+                                    changed = waitFor(minOf(checkLimit, 700)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
                                 }
                             }
                             if (changed == null && failOnNoEffect) throw StepFailure("${step.type.label} on ${step.target?.describe()} had no visible effect", acted = true)
@@ -268,62 +275,101 @@ class StepExecutor(
                 StepType.SUBMIT -> {
             val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage()
             if (!driver.submit()) throw StepFailure("Could not press Enter/Search (no focused field or search button found)")
-            waitFor(minOf(step.timeoutMs, 2500)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
-                ?: throw StepFailure("Enter/Search had no visible effect")
+            var changed = waitFor(minOf(step.timeoutMs, 1100)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
+            if (changed == null && driver.submitFallback()) {
+                changed = waitFor(minOf(step.timeoutMs, 1400)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
+            }
+            if (changed == null) throw StepFailure("Enter/Search had no visible effect", acted = true)
+            settleWait(1200)
             "Pressed Enter/Search"
         }
         StepType.OPEN_URL -> {
             val url = step.value?.takeIf { it.isNotBlank() } ?: throw StepFailure("Open URL needs an address")
+            val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage()
             if (!driver.openUrl(url)) throw StepFailure("No app could open $url")
-            driver.settle(600); "Opened $url"
+            val changed = waitFor(minOf(step.timeoutMs, 3500)) { driver.currentPackage() != pkgBefore || driver.root()?.signature() != before }
+            if (changed != null) settleWait(1500) else driver.settle(600)
+            if (changed == null && failOnNoEffect) throw StepFailure("Opening $url had no visible effect", acted = true)
+            "Opened $url" + if (changed == null) " (screen did not visibly change - NOT confirmed: do not tell the user it opened; check the attached screen)" else ""
         }
         StepType.WEB_SEARCH -> {
             val q = step.value?.takeIf { it.isNotBlank() } ?: throw StepFailure("Web search needs a query")
+            val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage()
             if (!driver.webSearch(q)) throw StepFailure("No browser could run the search")
-            driver.settle(600); "Searched the web"
+            val changed = waitFor(minOf(step.timeoutMs, 3500)) { driver.currentPackage() != pkgBefore || driver.root()?.signature() != before }
+            if (changed != null) settleWait(1500) else driver.settle(600)
+            if (changed == null && failOnNoEffect) throw StepFailure("Web search for \"$q\" had no visible effect", acted = true)
+            "Searched the web for \"$q\"" + if (changed == null) " (screen did not visibly change - NOT confirmed: do not invent search results; check the attached screen)" else ""
         }
         StepType.SET_TEXT -> {
                             val value = step.value ?: ""
                             val append = step.mode.equals("append", true)
                             var used: UiNode? = null
                             var tappedFocus = false
+                            var activatedWrapper = false
                             var ambiguousFields: String? = null
-                            // Re-find, focus, set (with clipboard-paste fallback for React/WebView forms) and verify on every poll.
-                            // Field choice: the target, else the focused input, else the first visible input.
+                            val hasExplicitTarget = step.target.isSet()
+                            // Re-find, focus, set (with clipboard-paste fallback for React/WebView forms) and verify non-hint readback on every poll.
                             val ok = waitFor(maxOf(step.timeoutMs, 4000)) {
                                 val root = driver.root() ?: return@waitFor null
                                 val size = driver.screenSize()
                                 val m = step.target.takeIf { it.isSet() }?.let { NodeFinder.find(root, it, size) }
-                                val n = m?.node?.takeIf { it.editable } ?: run {
-                                    if (strict) when (val c = Guards.FieldPicker.pick(root)) {
+                                var n: UiNode? = m?.node?.takeIf { it.editable }
+                                    ?: m?.node?.walk()?.firstOrNull { it.editable && !it.password && it.visible }
+                                if (n == null && hasExplicitTarget && m != null && !activatedWrapper) {
+                                    // Target may be a clickable search pill/wrapper that reveals an EditText once tapped.
+                                    activatedWrapper = true
+                                    val tapped = driver.tapAt(m.x, m.y) || (m.node?.click() ?: false)
+                                    if (tapped) { driver.settle(250); return@waitFor null }
+                                }
+                                if (n == null && (!hasExplicitTarget || activatedWrapper || !strict)) {
+                                    n = if (strict) when (val c = Guards.FieldPicker.pick(root)) {
                                         is Guards.FieldPicker.Choice.One -> c.node
                                         is Guards.FieldPicker.Choice.Many -> { ambiguousFields = c.message; null }
                                         Guards.FieldPicker.Choice.None -> null
                                     } else root.walk().firstOrNull { it.editable && it.focused && !it.password }
                                         ?: root.walk().firstOrNull { it.editable && !it.password && it.visible }
-                                } ?: return@waitFor null
-                                if (n.password) throw StepFailure("Refusing to set text in a password field")
-                                if (!n.focused && !tappedFocus && n.bounds.area > 0) {
+                                }
+                                val targetNode = n ?: return@waitFor null
+                                if (targetNode.password) throw StepFailure("Refusing to set text in a password field")
+                                if (!targetNode.focused && !tappedFocus && targetNode.bounds.area > 0) {
                                     tappedFocus = true
-                                    val c = n.bounds.clip(size.first, size.second)
+                                    val c = targetNode.bounds.clip(size.first, size.second)
                                     runCatching { driver.tapAt(c.cx, c.cy) }
                                     driver.settle(150)
                                 }
-                                val full = (if (append && !n.showingHint) (n.text ?: "") else "") + value
-                                                        suspend fun verified(): Boolean = full.isEmpty() ||
-                                                            driver.root()?.walk()?.any { it.editable && (it.text?.contains(value, true) == true || it.text?.contains(full, true) == true) } == true
-                                val setOk = n.setText(full)
+                                val existing = if (append && !targetNode.showingHint) (targetNode.text ?: "") else ""
+                                val full = existing + value
+                                val wantNorm = Guards.norm(full)
+                                val valNorm = Guards.norm(value)
+                                suspend fun verified(): Boolean {
+                                    val fresh = driver.root() ?: return false
+                                    val fields = fresh.walk().filter { it.editable && !it.password && it.visible }.toList()
+                                    if (full.isEmpty()) {
+                                        val hit = fields.firstOrNull { it.focused }
+                                            ?: fields.firstOrNull { it.viewId != null && it.viewId == targetNode.viewId }
+                                            ?: fields.firstOrNull()
+                                        return hit != null && (hit.showingHint || hit.text.isNullOrEmpty())
+                                    }
+                                    return fields.any { f ->
+                                        if (f.showingHint) return@any false
+                                        val cur = Guards.norm(f.text)
+                                        if (cur.isEmpty()) return@any false
+                                        cur == wantNorm || (append && cur.contains(valNorm)) || (valNorm.length >= 2 && cur.contains(valNorm) && cur.length <= wantNorm.length + 4)
+                                    }
+                                }
+                                val setOk = targetNode.setText(full)
                                 if (setOk) {
                                     driver.settle(250)
-                                    if (verified()) { used = n; return@waitFor true }
+                                    if (verified()) { used = targetNode; return@waitFor true }
                                 }
                                 // Fallback for JS/React/WebView inputs that ignore ACTION_SET_TEXT or silently discard it.
-                                if (n.pasteText(full)) {
+                                if (targetNode.pasteText(full)) {
                                     driver.settle(250)
-                                    if (verified()) { used = n; return@waitFor true }
+                                    if (verified()) { used = targetNode; return@waitFor true }
                                 }
                                 null
-                            } ?: throw StepFailure(ambiguousFields ?: "Text was not accepted by the field")
+                            } ?: throw StepFailure(ambiguousFields ?: if (hasExplicitTarget && !activatedWrapper) "Could not find editable field ${step.target?.describe()}" else "Text was not accepted by the field")
                             used?.let { onResolved?.invoke(step, Match(it, it.bounds.cx, it.bounds.cy, "text field")) }
                             "Text set (${value.length} chars) in field ${Guards.fieldLabel(used)}, read back from the field"
                         }
@@ -344,14 +390,16 @@ class StepExecutor(
         StepType.SWIPE -> {
             val before = driver.root()?.signature()
             if (!driver.swipe(step.value ?: "up")) throw StepFailure("Swipe gesture was rejected")
-            if (waitFor(1500) { driver.root()?.signature() != before } == null && failOnNoEffect) throw StepFailure("Swipe had no visible effect", acted = true)
-            "Swiped ${step.value}"
+            val changed = waitFor(1500) { driver.root()?.signature() != before }
+            if (changed == null && failOnNoEffect) throw StepFailure("Swipe had no visible effect", acted = true)
+            "Swiped ${step.value}" + if (changed == null) " (screen did not visibly change - NOT confirmed: do not tell the user it worked)" else ""
         }
         StepType.BACK -> {
             val before = driver.root()?.signature(); val pkg = driver.currentPackage()
             if (!driver.back()) throw StepFailure("Back was rejected")
-            if (waitFor(1500) { driver.root()?.signature() != before || driver.currentPackage() != pkg } == null && failOnNoEffect) throw StepFailure("Back had no visible effect", acted = true)
-            "Back"
+            val changed = waitFor(1500) { driver.root()?.signature() != before || driver.currentPackage() != pkg }
+            if (changed == null && failOnNoEffect) throw StepFailure("Back had no visible effect", acted = true)
+            "Back" + if (changed == null) " (screen did not visibly change - NOT confirmed: do not tell the user it worked)" else ""
         }
         StepType.WAIT -> {
                     val ms = step.value?.toLongOrNull() ?: throw StepFailure("Wait needs a number of milliseconds")
@@ -464,20 +512,22 @@ class StepExecutor(
                 ?: Bounds((w * 0.10).toInt(), (h * 0.18).toInt(), (w * 0.90).toInt(), (h * 0.84).toInt())
             val frac = (amount ?: if (fast) 0.82f else 0.58f).coerceIn(0.12f, 0.92f)
             val dur = if (fast) 130L else 380L
+            val kbTop = driver.keyboardTop()
             fun cl(v: Int, lo: Int, hi: Int) = v.coerceIn(lo, hi.coerceAtLeast(lo))
             val ok = if (dir == "up" || dir == "down") {
                 val topSafe = maxOf(b.t + ((b.b - b.t) * 0.14).toInt(), (h * 0.18).toInt())
-                val botSafe = minOf(b.b - ((b.b - b.t) * 0.10).toInt(), (h * 0.86).toInt())
+                val rawBot = minOf(b.b - ((b.b - b.t) * 0.10).toInt(), (h * 0.86).toInt())
+                val botSafe = if (kbTop < h) minOf(rawBot, (kbTop - (h * 0.04).toInt()).coerceAtLeast(topSafe + 40)) else rawBot
                 val span = ((botSafe - topSafe) * frac).toInt().coerceAtLeast((h * 0.12).toInt())
                 val cy = (topSafe + botSafe) / 2
                 val yLo = cl(cy - span / 2, topSafe, botSafe)
                 val yHi = cl(cy + span / 2, topSafe, botSafe)
-                // Keep downward finger drag (scroll up) below the top 26% of screen so pull-to-refresh isn't triggered accidentally.
-                val y1 = if (fwd) yHi else maxOf(yLo, (h * 0.26).toInt().coerceAtMost(botSafe))
+                // Keep downward finger drag (scroll up) below the top 28% of screen so pull-to-refresh isn't triggered accidentally.
+                val y1 = if (fwd) yHi else maxOf(yLo, (h * 0.28).toInt().coerceAtMost(botSafe))
                 val y2 = if (fwd) yLo else yHi
                 driver.swipeBy(b.cx, y1, b.cx, y2, dur) || driver.swipe(if (fwd) "up" else "down", gentle = true)
             } else {
-                // Stay away from Android's left/right system edge-back gesture zones (14%..86%).
+                // Stay away from Android's left/right system edge-back gesture zones (14%..86%) and above any open keyboard.
                 val leftSafe = maxOf(b.l + ((b.r - b.l) * 0.08).toInt(), (w * 0.14).toInt())
                 val rightSafe = minOf(b.r - ((b.r - b.l) * 0.08).toInt(), (w * 0.86).toInt())
                 val span = ((rightSafe - leftSafe) * frac).toInt().coerceAtLeast((w * 0.20).toInt())
@@ -485,7 +535,8 @@ class StepExecutor(
                 val xLo = cl(cx - span / 2, leftSafe, rightSafe)
                 val xHi = cl(cx + span / 2, leftSafe, rightSafe)
                 val x1 = if (fwd) xHi else xLo; val x2 = if (fwd) xLo else xHi
-                driver.swipeBy(x1, b.cy, x2, b.cy, dur) || driver.swipe(if (fwd) "left" else "right", gentle = true)
+                val safeY = if (kbTop < h) b.cy.coerceAtMost((kbTop - (h * 0.06).toInt()).coerceAtLeast((h * 0.15).toInt())) else b.cy
+                driver.swipeBy(x1, safeY, x2, safeY, dur) || driver.swipe(if (fwd) "left" else "right", gentle = true)
             }
             if (!ok) throw StepFailure("Nothing could be scrolled $dir")
             if (root == null) { driver.settle(350); return true }
@@ -508,7 +559,8 @@ class StepExecutor(
                     var stuck = 0
                     for (n in 0..25) {
                         val curRoot = driver.root()
-                        if (visibleText(curRoot, q) || (curRoot == null && driver.ocrFind(q) != null)) return "Found \"$q\"" + if (n > 0) " after $n scrolls" else ""
+                        val sparse = curRoot == null || ScreenIndex.last.size < 6
+                        if (visibleText(curRoot, q) || (sparse && driver.ocrFind(q) != null)) return "Found \"$q\"" + if (n > 0) " after $n scrolls" else ""
                         if (scrollOnce(dir, step.amount, false, null)) stuck = 0 else if (++stuck >= 2) break
                     }
                     throw StepFailure("Did not find \"$q\" while scrolling $dir (reached the end)")

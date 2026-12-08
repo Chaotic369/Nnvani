@@ -171,18 +171,25 @@ COMPOUND TASKS: one request can hold several steps. Do them all in one go, in or
   2) Autocomplete inputs (From/To stations, cities, search dropdowns): after type_text, look for the suggestion dropdown on the attached screen and tap the matching suggestion BEFORE tapping Search/Submit.
   3) Elements marked behind_keyboard: press_key BACK to hide the keyboard before tapping them if needed.
   4) Loading spinners (loading=true or Loading/Fetching text): call wait_until(condition="settled", timeoutMs=6000) instead of re-tapping.
-  5) Download / save an image (e.g. "search X and download an image"): prefer open_url("https://www.google.com/search?tbm=isch&q=<query>") directly in Chrome; tap a photo thumbnail to open the large preview first (never long-press the small grid caption), long-press the centre of the preview image with hold_element (or hold coordinates from the Set-of-Mark screenshot), then tap "Download image" (and "Download again" if asked).
+  5) Download / save an image (e.g. "search X and download an image"): prefer open_url("https://www.google.com/search?tbm=isch&q=<query>") directly in Chrome; tap a photo thumbnail to open the large preview first (never long-press the small grid caption), long-press the centre of the preview image with hold_element (or hold coordinates from the Set-of-Mark screenshot), then tap "Download image" (and "Download again" if asked), then call check_downloads to verify the file actually saved.
   6) Browser & WebView screens automatically include an annotated Set-of-Mark screenshot (#numbers + 0.0-1.0 edge rulers): use it to align dense table rows, icons and buttons instead of guessing.
 - If one step cannot be done, say which step, then finish the rest.
-RESULTS ARE THE ONLY TRUTH: whatsapp_message, telegram_message and send_media answer VERIFIED, FAILED or UNCONFIRMED. Say something was sent only after VERIFIED. After FAILED nothing was sent: say so in one sentence and fix the cause (if the wrong chat or a group opened, tell the user which chat you see). After UNCONFIRMED it may already have been sent: NEVER send it again, call read_screen, and tell the user you could not confirm it.
+ZERO HALLUCINATION FOR SEARCH, DOWNLOAD, SHARE & TEXT:
+- SEARCH: NEVER invent, guess, or recall search results, links, prices, or facts after web_search, search_screen, open_url, or in-app search. Wait until real results appear on the attached screen (if loading=true or blank, call wait_until(condition="settled", timeoutMs=6000) first). State ONLY what is visibly present on screen; if nothing loaded or matched, say so plainly.
+- DOWNLOAD: NEVER say a file, image, video, PDF, or app was downloaded just because you tapped Download or a menu closed. Verify with check_downloads (or explicit on-screen confirmation such as "Download complete", "File downloaded", "Saved", or "Open/Uninstall"). If unconfirmed, say plainly it is not confirmed or still downloading.
+- SHARE: NEVER say something was shared after merely tapping a Share icon or choosing an app. Complete the share flow all the way to the final Send/Post button, confirm the recipient matches the user's request, and verify completion on screen (or via send_media VERIFIED).
+- TEXT: NEVER guess when multiple contacts or text fields match. Confirm the exact chat title matches the requested person before sending, confirm text was read back from the intended field, and claim sent ONLY after VERIFIED or seeing the sent bubble in that chat.
+RESULTS ARE THE ONLY TRUTH: whatsapp_message, telegram_message, send_media, send_sms and check_downloads answer VERIFIED, FAILED or UNCONFIRMED. Say something succeeded only after VERIFIED. After FAILED nothing happened: say so in one sentence and fix the cause (if the wrong chat or a group opened, tell the user which chat you see). After UNCONFIRMED for a send, it may already have been sent: NEVER send it again, call read_screen, and tell the user you could not confirm it.
 HISTORY IS NOT PROOF: when the user asks again (do it again, send it again, same message) do it again with the tool. An earlier sent line, the Recent tasks list, the chat transcript or your own earlier words never mean the current request is done. Never say you have already done something unless a tool result in THIS turn proved it, and never refuse a repeated request.
 RIGHT PLACE FIRST: before typing or sending in any chat, the title on the attached screen must be the person the user named. If it is another chat or a group, do not type: open the right one or say what you see. Type into a field only after the screen shows it is the intended field.
 DONE MEANS VERIFIED: say a task is done only when the last tool result had ok=true and does not say NOT confirmed, and the attached screen (or the control tool's result text) shows the effect. Otherwise say plainly what you could not confirm and try another way; never say done, ho gaya or kar diya on a guess.
 When you finish a task, say so in one short sentence. If the user says stop or goodbye, call end_session."""
         /** Tools whose result is self-contained: no screen is read or sent after them (saves 0.5 - 2 s per command). */
         private val CONTROL_ONLY = setOf("system_action", "call", "send_sms", "read_sms", "read_notifications", "read_calendar", "add_event", "remind_me", "dnd_for", "call_log", "redial", "call_back", "answer_call", "end_call", "speaker", "set_ask_before_send", "set_theme_color", "rename_skill", "save_skill", "task_start", "end_session", "device_state", "list_skills", "forget_skill")
-        /** Tools after which the executor has already waited for the screen to settle, so one read is enough. */
-        private val SETTLED = setOf("tap_node", "tap_element", "tap_coordinates", "double_tap", "type_text", "select_text", "clipboard", "press_key", "hold_element", "scroll", "pinch", "drag", "drag_node", "wait_until", "global_action", "launch_app")
+        /** Tools after which the executor has already waited for the screen to settle, so one quiet read is enough. */
+        private val SETTLED = setOf("tap_node", "tap_element", "tap_coordinates", "double_tap", "select_text", "clipboard", "hold_element", "pinch", "wait_until", "global_action")
+        /** Tools that open a page, launch an app, or submit a search and need extra settle time before reading results. */
+        private val WAIT_LONGER = setOf("web_search", "open_url", "search_screen", "launch_app", "press_key")
         private val SCREEN_SYSTEM_KEYS = setOf("camera", "open_settings", "show_alarms", "show_timers", "dark_mode")
         private val SCREEN_FREE_GLOBAL = setOf("lock_screen", "screen_off", "screenshot", "dismiss_shade")
         /** Tools hidden from the model: still handled, but calling them only costs an extra round trip. */
@@ -460,7 +467,8 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         val base = runCatching { (Json.parseToJsonElement(app.assets.open("GeminiLiveToolsSchema.json").bufferedReader().use { it.readText() }) as JsonArray).toList() }.getOrDefault(emptyList())
         val extra = listOf(
             decl("launch_app", "Opens an installed app by its name, for example WhatsApp or Chrome.", "appName" to "Name of the app to open", required = listOf("appName")),
-                        decl("web_search", "Opens a web search in the default browser. Then call read_screen to read the results and answer the user.", "query" to "Search query to look up", required = listOf("query")),
+                        decl("web_search", "Opens a web search in the default browser. NEVER invent results: read ONLY what visibly loads on the attached screen (call wait_until settled if still loading).", "query" to "Search query to look up", required = listOf("query")),
+            decl("check_downloads", "Checks Downloads, Images and Videos on the phone to verify whether a file was actually downloaded recently. Always call this after tapping Download/Save before claiming a download succeeded.", "sinceSeconds" to "Look back this many seconds (default 120)", "query" to "Optional filename word to match"),
             decl("read_screen", "Returns a fresh, settled copy of what is on screen. The screen is already attached to every tool result, so call this only when you have just done nothing else and need to re-check."),
             decl("end_session", "Ends the live session when the user says stop or goodbye."),
             decl("task_start", "Call at the start of every new task so every step that works is remembered, even after the session ends.",
@@ -488,8 +496,8 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                             "holdMs" to "How long to press/lift before moving, default 600 (0 for immediate drag)",
                             "durationMs" to "Move duration in ms, default 650",
                             "dropHoldMs" to "Hold at destination before releasing finger in ms, default 250", required = listOf("from")),
-            decl("send_media", "Sends a picture to a contact on WhatsApp. kind=screenshot takes a screenshot of the screen now and sends it; kind=photo or video sends the newest one from the gallery. Use it at once when the user asks to send a screenshot or photo to someone; the user already asked, so do not confirm.",
-                "kind" to "screenshot, photo or video", "contact" to "Name of the person as in contacts, or a saved alias", "caption" to "Optional text to send with it", "confirmed" to "true only after the user said yes out loud. Needed only when the Ask before sending setting is on.", required = listOf("contact")),
+            decl("send_media", "Sends a picture, video or recent download to a contact on WhatsApp. kind=screenshot takes a screenshot now; kind=photo or video sends the newest from the gallery; kind=file or download sends the newest downloaded file. Claim sent ONLY after VERIFIED.",
+                "kind" to "screenshot, photo, video or download", "contact" to "Name of the person as in contacts, or a saved alias", "caption" to "Optional text to send with it", "confirmed" to "true only after the user said yes out loud. Needed only when the Ask before sending setting is on.", required = listOf("contact")),
             decl("whatsapp_message", "Sends a WhatsApp text straight away. Use it at once when the user clearly asked to message someone: opens the chat, types the text and taps Send.",
                 "contact" to "Name of the person as in contacts, or a saved alias", "text" to "The exact message to send", "confirmed" to "true only after the user said yes out loud. Needed only when the Ask before sending setting is on.", required = listOf("contact", "text")),
             decl("set_ask_before_send", "Turns the confirmation before sending messages and pictures on or off. Call it with off the moment the user says not to ask again (for example 'don't ask again', 'bina pooche karo'), and with on only if they ask to be asked.",
@@ -823,6 +831,10 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         suspend fun posTarget(idx: Int): Target {
             val e = ScreenIndex.get(idx) ?: throw StepFailure("FAILED: there is no element #$idx on the last screen read. Call read_screen again.")
             val (w, h) = drv.screenSize()
+            val kbTop = drv.keyboardTop()
+            if (!e.editable && kbTop < h && e.cy >= kbTop) {
+                if (drv.back()) drv.settle(350)
+            }
             return when (val c = Guards.IndexGuard.check(e, drv.root(), w to h)) {
                 is Guards.IndexCheck.Same -> Target(relX = e.target.relX, relY = e.target.relY)
                 is Guards.IndexCheck.Moved -> Target(relX = c.cx.toFloat() / w, relY = c.cy.toFloat() / h)
@@ -992,7 +1004,14 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 "web_search" -> {
                     val q = s("query"); desc = "Search \"$q\""
                     if (q.isBlank()) throw StepFailure("Search query is empty.")
-                    act(Step(StepType.WEB_SEARCH, value = q, retries = 0))
+                    val r = act(Step(StepType.WEB_SEARCH, value = q, retries = 0))
+                    if (r.contains("NOT confirmed")) r else "$r. Read ONLY the results visible on the attached screen; never guess."
+                }
+                "check_downloads" -> {
+                    val sec = d("sinceSeconds")?.toInt() ?: 120
+                    val q = s("query").trim()
+                    desc = "Verify download" + if (q.isNotEmpty()) " \"$q\"" else ""
+                    Messaging.recentDownloads(app, sec, q)
                 }
                 "global_action" -> {
                     desc = "System: ${s("action")}"
@@ -1110,10 +1129,12 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                                     val dropHold = (d("dropHoldMs")?.toLong() ?: if (hold > 0) 250L else 0L).coerceAtLeast(0L)
                                     val targetLabel = if (toNo != null) "#$toNo" else "(%.2f, %.2f)".format(toPt.first.toFloat() / w, toPt.second.toFloat() / h)
                                     desc = "Drag #$fromNo to $targetLabel"
-                                    if (!drv.dragDrop(listOf(fromN.cx to fromN.cy) + mids + toPt, holdMs = hold, moveMs = moveMs, dropHoldMs = dropHold)) {
-                                        throw StepFailure("The system rejected the drag gesture")
+                                    mustChange {
+                                        if (!drv.dragDrop(listOf(fromN.cx to fromN.cy) + mids + toPt, holdMs = hold, moveMs = moveMs, dropHoldMs = dropHold)) {
+                                            throw StepFailure("The system rejected the drag gesture")
+                                        }
+                                        "Dragged #$fromNo to $targetLabel. Check the attached screen to verify it landed."
                                     }
-                                    "Dragged #$fromNo to $targetLabel. Check the attached screen to verify it landed."
                                 }
                 "send_media" -> {
                     val kind = s("kind").lowercase().ifBlank { "screenshot" }
@@ -1121,8 +1142,11 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     desc = "Send $kind to $who"
                     val pkg = Messaging.whatsappPkg(app) ?: throw StepFailure("FAILED: WhatsApp is not installed.")
                     val (label, digits) = Messaging.resolve(app, who) ?: throw StepFailure("FAILED: I could not find \"$who\" on WhatsApp. Check that the contact has a phone number.")
-                    val (uri, mime) = (if (kind.contains("screen")) Messaging.saveScreenshot(app, svc) else Messaging.newestMedia(app, kind))
-                        ?: throw StepFailure(mediaMissingMessage(kind))
+                    val (uri, mime) = (when {
+                        kind.contains("screen") -> Messaging.saveScreenshot(app, svc)
+                        kind.contains("file") || kind.contains("doc") || kind.contains("download") || kind.contains("pdf") -> Messaging.newestDownload(app) ?: Messaging.newestMedia(app, kind)
+                        else -> Messaging.newestMedia(app, kind)
+                    }) ?: throw StepFailure(mediaMissingMessage(kind))
                     Messaging.launchFile(app, pkg, uri, mime, digits, s("caption"))
                     if (!Messaging.waitForApp(drv, pkg)) throw StepFailure("FAILED: WhatsApp did not open in time. Nothing was sent.")
                     val cs = ChatSender(drv)
@@ -1153,8 +1177,8 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     }
                     if (q.isBlank()) throw StepFailure("I could not find any text on this screen. Tell me what to search for.")
                     desc = "Search \"$q\""
-                    act(Step(StepType.WEB_SEARCH, value = q, retries = 0))
-                    "Searched Google for \"$q\". Read the screen to see the results."
+                    val r = act(Step(StepType.WEB_SEARCH, value = q, retries = 0))
+                    if (r.contains("NOT confirmed")) r else "Searched Google for \"$q\". Read ONLY the results visible on the attached screen; never guess."
                 }
                 "set_ask_before_send" -> {
                     val on = s("value").lowercase().let { it == "on" || it == "true" || it == "yes" }
@@ -1268,7 +1292,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
          * screen, says whether the screen changed since the model last saw it, and on sparse, browser/WebView, or stuck screens attaches
          * an annotated Set-of-Mark screenshot automatically.
          */
-        internal suspend fun screenAfter(hasLook: Boolean, quick: Boolean = false, forceShot: Boolean = false): String {
+        internal suspend fun screenAfter(hasLook: Boolean, quick: Boolean = false, forceShot: Boolean = false, waitLonger: Boolean = false): String {
                 val svc = VaniAccessibilityService.instance
                 val drv = svc?.driver()
                 var screen = ""
@@ -1279,13 +1303,24 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     screen = runCatching { drv?.snapshot().orEmpty() }.getOrDefault("")
                     tries++
                     sig = screen.lines().drop(1).joinToString("\n")   // the first line (battery, keyboard...) may tick; the elements decide
-                    val evQuiet = drv == null || (System.currentTimeMillis() - drv.lastUiEventMs()) >= 140
-                    val maxWait = if (ScreenIndex.hasLoader) 1500L else 900L
-                    val maxTries = if (ScreenIndex.hasLoader) 8 else 5
-                    if ((quick && !ScreenIndex.hasLoader) || (prev != null && sig == prev && evQuiet && !ScreenIndex.hasLoader)) break
+                    val evQuiet = drv == null || (System.currentTimeMillis() - drv.lastUiEventMs()) >= 180
+                    val loading = ScreenIndex.hasLoader
+                    val sparseNow = ScreenIndex.last.size < 6
+                    val maxWait = when {
+                        loading -> 3500L
+                        waitLonger -> 2400L
+                        else -> 1100L
+                    }
+                    val maxTries = when {
+                        loading -> 16
+                        waitLonger -> 12
+                        else -> 6
+                    }
+                    val settledNow = prev != null && sig == prev && evQuiet && !loading && (!waitLonger || !sparseNow || tries >= 4)
+                    if ((quick && evQuiet && !loading && !waitLonger) || settledNow) break
                     prev = sig
                     if (drv == null || tries >= maxTries || System.currentTimeMillis() - startMs > maxWait) break
-                    delay(if (ScreenIndex.hasLoader) 150 else 80)
+                    delay(if (loading) 180 else if (waitLonger) 140 else 90)
                 }
                 val changed = sig != lastScreenSig; lastScreenSig = sig
                 unchangedStreak = if (changed) 0 else unchangedStreak + 1
@@ -1308,18 +1343,27 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     }
                 }
                 if (pinScreen) screen += "(PIN or password screen: no screenshot is taken or sent. Use the numbered list only.)\n"
+                if (ScreenIndex.hasLoader) {
+                    screen += "(Page or app is STILL LOADING: do NOT guess or invent results yet. Call wait_until(condition=\"settled\", timeoutMs=6000) and check the screen before answering.)\n"
+                }
                 if (unchangedStreak >= 2 && !localMode) {
                     screen += "(Screen unchanged twice in a row: change strategy, dismiss any popup/keyboard, scroll, or use the annotated screenshot.)\n"
                 }
                 return "screen_changed=$changed\n$screen"
             }
 
-        /** The screen text that goes back with a batch of tool results: nothing for pure controls, one read when the executor already settled, a settled read otherwise. */
+        /** The screen text that goes back with a batch of tool results: nothing for pure controls, one quiet read when already settled, a longer wait after search/navigation. */
         internal suspend fun screenForCalls(calls: List<Pair<String, JsonObject>>, forceShot: Boolean = false): String {
             if (calls.none { needsScreen(it.first, it.second) })
                 return "screen_changed=unknown\n(No screen attached: control tools such as volume, flashlight, media, alarms and calls return their own verified result text. Trust it. Call read_screen only if you need to see the screen.)"
-            val quick = calls.all { it.first in SETTLED }
-            return screenAfter(calls.any { it.first == "look_screen" }, quick, forceShot)
+            fun submits(c: Pair<String, JsonObject>): Boolean {
+                if (c.first != "type_text") return false
+                val sub = c.second["submit"] as? JsonPrimitive
+                return sub?.booleanOrNull == true || sub?.contentOrNull.equals("true", true)
+            }
+            val waitLonger = calls.any { it.first in WAIT_LONGER || submits(it) }
+            val quick = !waitLonger && calls.all { it.first in SETTLED }
+            return screenAfter(calls.any { it.first == "look_screen" }, quick, forceShot, waitLonger)
         }
 
     /** Runs one tool for the local engine with the same logging, overlay updates and locking as a Gemini Live tool call. */

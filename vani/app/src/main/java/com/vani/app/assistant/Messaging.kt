@@ -90,6 +90,79 @@ object Messaging {
         }.getOrNull()
     }
 
+    /** The newest downloaded file from MediaStore.Downloads (API 29+), or null. */
+    suspend fun newestDownload(app: VaniApp): Pair<Uri, String>? = withContext<Pair<Uri, String>?>(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return@withContext null
+        val base = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        runCatching {
+            app.contentResolver.query(base, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.MIME_TYPE), null, null,
+                "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
+                if (!c.moveToFirst()) null
+                else ContentUris.withAppendedId(base, c.getLong(0)) to (c.getString(1) ?: "*/*")
+            }
+        }.getOrNull()
+    }
+
+    /** Verifies whether a new file actually landed in Downloads, Images or Videos within the last [sinceSec] seconds. */
+    suspend fun recentDownloads(app: VaniApp, sinceSec: Int = 120, query: String = ""): String = withContext(Dispatchers.IO) {
+        val sec = sinceSec.coerceIn(10, 600)
+        val nowMs = System.currentTimeMillis()
+        val cutoffSec = (nowMs / 1000L) - sec
+        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.length >= 2 }
+        data class Hit(val name: String, val size: Long, val ageSec: Long, val where: String)
+        val hits = ArrayList<Hit>()
+        fun matches(name: String) = words.isEmpty() || words.any { name.lowercase().contains(it) }
+        fun scanUri(uri: Uri, where: String) {
+            runCatching {
+                val cols = arrayOf(
+                    MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.SIZE,
+                    MediaStore.MediaColumns.DATE_ADDED,
+                    MediaStore.MediaColumns.DATE_MODIFIED,
+                )
+                val sel = "${MediaStore.MediaColumns.DATE_ADDED} >= ? OR ${MediaStore.MediaColumns.DATE_MODIFIED} >= ?"
+                val args = arrayOf(cutoffSec.toString(), cutoffSec.toString())
+                app.contentResolver.query(uri, cols, sel, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { c ->
+                    var count = 0
+                    while (c.moveToNext() && count < 10) {
+                        val name = c.getString(0) ?: continue
+                        if (!matches(name)) continue
+                        val size = c.getLong(1)
+                        val ts = maxOf(c.getLong(2), c.getLong(3))
+                        val age = ((nowMs / 1000L) - ts).coerceAtLeast(0L)
+                        hits += Hit(name, size, age, where)
+                        count++
+                    }
+                }
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29) scanUri(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "Downloads")
+        scanUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Images")
+        scanUri(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Videos")
+        runCatching {
+            @Suppress("DEPRECATION")
+            val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            dir?.listFiles()?.filter { it.isFile && it.lastModified() >= nowMs - sec * 1000L && matches(it.name) }
+                ?.sortedByDescending { it.lastModified() }?.take(10)
+                ?.forEach { f ->
+                    if (hits.none { it.name.equals(f.name, true) }) {
+                        hits += Hit(f.name, f.length(), ((nowMs - f.lastModified()) / 1000L).coerceAtLeast(0L), "Downloads")
+                    }
+                }
+        }
+        val uniq = hits.distinctBy { it.name.lowercase() }.sortedBy { it.ageSec }.take(6)
+        if (uniq.isEmpty()) {
+            "UNCONFIRMED: no new file" + (if (words.isNotEmpty()) " matching \"$query\"" else "") +
+                " was found in Downloads, Images or Videos in the last ${sec}s. Do NOT claim the download succeeded unless the screen explicitly confirms it."
+        } else {
+            val summary = uniq.joinToString("; ") { h ->
+                val kb = if (h.size >= 1024) "${h.size / 1024} KB" else "${h.size} B"
+                "\"${h.name}\" ($kb, ${h.ageSec}s ago, ${h.where})"
+            }
+            "VERIFIED: found ${uniq.size} recent file(s): $summary."
+        }
+    }
+
     /** Waits up to [ms] for [pkg] to be in front, so the Send tap lands in WhatsApp and not in Vani. */
     suspend fun waitForApp(drv: ScreenDriver, pkg: String, ms: Long = 6000): Boolean {
         var waited = 0L

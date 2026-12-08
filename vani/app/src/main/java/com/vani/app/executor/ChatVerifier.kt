@@ -64,13 +64,17 @@ object ChatVerifier {
         return Bubbles(rows.size, hits.maxOfOrNull { it.bounds.cy } ?: -1)
     }
 
-    /** A real, tappable Send button (known id, else description "Send"). Prefers the lowest one. */
+    /** A real, tappable Send button (known id > exact "Send" > safe "Send..." description). Prefers the lowest one in the winning tier. */
     fun sendButton(root: UiNode): UiNode? {
         val live = root.walk().filter { it.visible && it.enabled && it.bounds.area > 0 }.toList()
         val byId = live.filter { (it.viewId ?: "").endsWith(":id/send") || (it.viewId ?: "").endsWith(":id/send_btn") }
         val exact = live.filter { norm(it.contentDesc) == "send" || norm(it.text) == "send" }
-        val loose = live.filter { norm(it.contentDesc).startsWith("send") && !norm(it.contentDesc).contains("voice") }
-        return (byId + exact + loose).maxByOrNull { it.bounds.cy }
+        val blocked = listOf("voice", "audio", "money", "pay", "feedback", "to ", "location", "contact")
+        val loose = live.filter {
+            val d = norm(it.contentDesc)
+            d.startsWith("send") && blocked.none { w -> d.contains(w) }
+        }
+        return byId.ifEmpty { exact }.ifEmpty { loose }.maxByOrNull { it.bounds.cy }
     }
 
     /** Anything that can be said about the state of a send, for evidence strings. */
@@ -150,10 +154,10 @@ class ChatSender(private val drv: ScreenDriver) {
             val newBubble = after.count > before.count || (after.count > 0 && after.lowestCy > before.lowestCy)
             if (lastBoxEmpty && newBubble)
                 return SendOutcome(SendState.SENT, "the box emptied and the message now appears in the chat")
-            // One escalation, only while the box still holds the text and nothing new is on screen: a plain node click.
+            // One escalation, only while the box still holds the text and nothing new is on screen: re-find live Send button and click.
             if (!escalated && elapsed >= 1500 && !lastBoxEmpty && !newBubble) {
                 escalated = true
-                btn.click()
+                (ChatVerifier.sendButton(r) ?: btn).click()
             }
         }
         val rEnd = drv.root()
