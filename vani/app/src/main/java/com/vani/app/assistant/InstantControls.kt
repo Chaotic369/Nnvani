@@ -31,8 +31,8 @@ object InstantControls {
     private val OFF_BY_DEFAULT = setOf("redial", "call back", "clear notifications")
 
     private val DEFAULTS = listOf(
-        "flashlight on" to "torch on, flashlight on, torch jalao",
-        "flashlight off" to "torch off, flashlight off, torch band karo",
+        "flashlight on" to "torch on, flashlight on, flash on, torch jalao",
+        "flashlight off" to "torch off, flashlight off, flash off, torch band karo",
         "volume up" to "volume up, louder",
         "volume down" to "volume down, quieter",
         "volume max" to "volume max, full volume",
@@ -166,7 +166,14 @@ object InstantControls {
         cache?.let { return it }
         val raw = prefs(ctx).getString("json", null)
         var v = raw?.let { runCatching { parse(Json.parseToJsonElement(it).jsonObject) }.getOrNull() } ?: (true to DEFAULTS)
-        if (raw != null && !prefs(ctx).getBoolean("all_presets", false)) {
+        if (raw != null && v.second.isEmpty()) {
+            v = v.first to DEFAULTS
+            val o = buildJsonObject {
+                put("apps", v.first)
+                putJsonArray("list") { v.second.forEach { r -> addJsonObject { put("say", r.say); put("run", r.run); put("on", r.on); put("name", r.name) } } }
+            }
+            prefs(ctx).edit().putString("json", o.toString()).putBoolean("all_presets", true).apply()
+        } else if (raw != null && !prefs(ctx).getBoolean("all_presets", false)) {
             val have = v.second.map { it.run }.toSet()
             v = v.first to (v.second + DEFAULTS.filter { it.run !in have })
             val o = buildJsonObject {
@@ -181,12 +188,21 @@ object InstantControls {
 
     fun save(ctx: Context, q: JsonObject) {
         val isReset = (q["reset"] as? JsonPrimitive)?.booleanOrNull == true
+        val hasList = q["list"] is JsonArray
         val ed = prefs(ctx).edit()
-        if (isReset) ed.clear() else ed.putString("json", q.toString())
+        if (isReset) {
+            ed.clear()
+        } else if (hasList) {
+            ed.putString("json", q.toString())
+        }
         (q["chain"] as? JsonPrimitive)?.booleanOrNull?.let { ed.putBoolean("chain", it) }
         ed.putBoolean("all_presets", true)
         ed.commit()
-        cache = if (isReset) true to DEFAULTS else parse(q)
+        cache = when {
+            isReset -> true to DEFAULTS
+            hasList -> parse(q)
+            else -> load(ctx)
+        }
     }
 
     private fun actionFor(run: String, actions: List<ActionDef>): ActionDef? {
@@ -228,16 +244,38 @@ object InstantControls {
             if (m != null) return Hit.Ctl(m, w)
             appFor(ctx, run, apps)?.let { return Hit.Open(it, w) }
         }
-        if (!openApps) return null
-        val bare = c.split(' ').dropWhile { it in OPEN_LEAD }.dropLastWhile { it in OPEN_TAIL }.joinToString(" ")
-        val keys = listOf(norm(said), c, bare).map { squash(it) }.filter { it.isNotEmpty() }
-        val verb = c.substringBefore(' ') in setOf("open", "launch", "start")
-        val app = apps.firstOrNull { squash(norm(it.label)) in keys }
-            ?: (if (longOk && verb) apps.filter { (c.substringAfter(' ') + " ").startsWith(norm(it.label) + " ") }.maxByOrNull { it.label.length } else null)
-            ?: return null
-        val k = squash(norm(app.label))
-        val longer = apps.any { val o = squash(norm(it.label)); o != k && o.startsWith(k) }
-        return Hit.Open(app, if (longer) LONGER_WAIT_MS else 0L)
+        if (openApps) {
+            val bare = c.split(' ').dropWhile { it in OPEN_LEAD }.dropLastWhile { it in OPEN_TAIL }.joinToString(" ")
+            val keys = listOf(norm(said), c, bare).map { squash(it) }.filter { it.isNotEmpty() }
+            val verb = c.substringBefore(' ') in setOf("open", "launch", "start")
+            val savedHit = apps.firstOrNull { squash(norm(it.label)) in keys }
+                ?: (if (longOk && verb) apps.filter { (c.substringAfter(' ') + " ").startsWith(norm(it.label) + " ") }.maxByOrNull { it.label.length } else null)
+            if (savedHit != null) {
+                val k = squash(norm(savedHit.label))
+                val longer = apps.any { val o = squash(norm(it.label)); o != k && o.startsWith(k) }
+                return Hit.Open(savedHit, if (longer) LONGER_WAIT_MS else 0L)
+            }
+            if (verb && bare.isNotEmpty() && !bare.contains(" and ") && !bare.contains(" then ")) {
+                val bk = squash(bare)
+                val inst = installed(ctx)
+                val instHit = inst.firstOrNull { squash(norm(it.label)) == bk }
+                if (instHit != null) {
+                    val k = squash(norm(instHit.label))
+                    val longer = (apps + inst).any { val o = squash(norm(it.label)); o != k && o.startsWith(k) }
+                    return Hit.Open(instHit, if (longer) LONGER_WAIT_MS else 0L)
+                }
+            }
+        }
+        val disabledPhrases = rules.filter { !it.on }.flatMap { r -> (r.say.split(',') + r.name).map { core(it) } }.toSet()
+        val disabledRuns = rules.filter { !it.on }.map { norm(it.run) }.toSet()
+        if (c !in disabledPhrases && c !in disabledRuns) {
+            val lm = LocalControls.match(c)
+            if (lm != null && LocalControls.earlyDelayMs(c, lm) == LocalControls.EARLY_FAST_MS) {
+                val rk = norm((lm.args["key"] ?: lm.args["action"]).orEmpty() + " " + lm.args["value"].orEmpty()).trim()
+                if (rk !in disabledRuns) return Hit.Ctl(lm, 0L)
+            }
+        }
+        return null
     }
 
     fun chain(ctx: Context): Boolean = prefs(ctx).getBoolean("chain", false)
@@ -325,7 +363,9 @@ object InstantControls {
         val (openApps, rules) = load(ctx)
         val phrases = rules.filter { it.on }.flatMap { r -> (r.say.split(',') + r.name).map { words(it) to r.run } }
             .filter { it.first.isNotEmpty() }.sortedByDescending { it.first.size }
+        val disabledRuns = rules.filter { !it.on }.map { norm(it.run) }.toSet()
         val names = if (openApps) apps.map { it to squash(norm(it.label)) }.filter { it.second.isNotEmpty() } else emptyList()
+        val instNames = if (openApps) installed(ctx).map { it to squash(norm(it.label)) }.filter { it.second.isNotEmpty() } else emptyList()
         for (i in words.indices) {
             val w = words[i]
             if (w in FREE_TEXT) return null
@@ -337,11 +377,12 @@ object InstantControls {
             }
             if (w in VERBS || i == 0) {
                 val from = if (w in VERBS) i + 1 else i
+                val pool = if (w in VERBS) (names + instNames) else names
                 for (n in 3 downTo 1) {
                     if (from + n > words.size) continue
                     val key = words.subList(from, from + n).joinToString("")
-                    val hit = names.firstOrNull { it.second == key } ?: continue
-                    if (from + n == words.size && names.any { it.second != key && it.second.startsWith(key) }) return null
+                    val hit = pool.firstOrNull { it.second == key } ?: continue
+                    if (from + n == words.size && pool.any { it.second != key && it.second.startsWith(key) }) return null
                     return ChainStep.Open(hit.first) to (from + n)
                 }
             }
@@ -349,6 +390,15 @@ object InstantControls {
                 actionFor(run, actions)?.let { return ChainStep.Action(it) to (i + p.size) }
                 LocalControls.match(norm(run))?.let { return ChainStep.Ctl(it) to (i + p.size) }
                 appFor(ctx, run, apps)?.let { return ChainStep.Open(it) to (i + p.size) }
+            }
+            for (n in 3 downTo 2) {
+                if (i + n > words.size) continue
+                val seg = words.subList(i, i + n).joinToString(" ")
+                val lm = LocalControls.match(seg) ?: continue
+                if (LocalControls.earlyDelayMs(seg, lm) == LocalControls.EARLY_FAST_MS) {
+                    val rk = norm((lm.args["key"] ?: lm.args["action"]).orEmpty() + " " + lm.args["value"].orEmpty()).trim()
+                    if (rk !in disabledRuns) return ChainStep.Ctl(lm) to (i + n)
+                }
             }
         }
         return null

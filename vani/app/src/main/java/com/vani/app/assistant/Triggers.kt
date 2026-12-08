@@ -398,6 +398,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             ready = false; micWanted = mic; micOn.value = false
                         liveModel = app.settings.liveModelNow()
             val prefsNow = app.settings.prefsNow(); voiceOut = prefsNow.voiceOutput; policy = sendingPolicy(prefsNow.askBeforeSend); wakeRule = if (prefsNow.vaniFirst) VaniGate.WAKE_RULE else ""
+            launch(Dispatchers.IO) { app.repo.warm() }
             catalog = runCatching { skills.catalog() }.getOrDefault("")
             recent = runCatching { TaskJournal.summary(TaskJournal.load(app)) }.getOrDefault("")
             trace.clear()
@@ -1679,19 +1680,28 @@ When you finish a task, say so in one short sentence. If the user says stop or g
     private suspend fun tryInstant(text: String): Boolean {
         if (!active.value || fastDone || text.isBlank()) return false
         val said = if (app.latestPrefs.vaniFirst) (VaniGate.strip(text) ?: return false) else text
-        val (apps, actions, _) = app.repo.snapshot()
+        val (apps, actions) = if (app.repo.matcherNow() != null) app.repo.appsNow() to app.repo.actionsNow()
+        else app.repo.snapshot().let { it.first to it.second }
         val hit = InstantControls.find(app, said, apps, longOk = !localMode, actions = actions) ?: return false
         if (hit.waitMs > 0) delay(hit.waitMs)
         if (!active.value || fastDone) return false
         when (hit) {
             is InstantControls.Hit.Open -> {
-                if (!InstantControls.launch(app, hit.app.packageName)) return false
-                fastDone = true
-                instantKey = InstantControls.core(said); instantAt = System.currentTimeMillis()
-                fastOpened = hit.app.packageName to System.currentTimeMillis()
-                app.overlay.updateLive("✓ " + hit.app.label)
-                scope.launch(Dispatchers.IO) { runCatching { app.repo.log("Instant: open ${hit.app.label}", true, "From transcript") } }
-                if (localMode) ack()
+                if (offScreen()) {
+                    fastDone = true
+                    instantKey = InstantControls.core(said); instantAt = System.currentTimeMillis()
+                    fastOpened = hit.app.packageName to System.currentTimeMillis()
+                    if (!localMode) { suppressUntil = System.currentTimeMillis() + SUPPRESS_MS; clearPlayback() }
+                    scope.launch { if (runLocalTool("launch_app", buildJsonObject { put("appName", hit.app.label); put("fast", "true") }).first && localMode) ack() }
+                } else {
+                    if (!InstantControls.launch(app, hit.app.packageName)) return false
+                    fastDone = true
+                    instantKey = InstantControls.core(said); instantAt = System.currentTimeMillis()
+                    fastOpened = hit.app.packageName to System.currentTimeMillis()
+                    app.overlay.updateLive("✓ " + hit.app.label)
+                    scope.launch(Dispatchers.IO) { runCatching { app.repo.log("Instant: open ${hit.app.label}", true, "From transcript") } }
+                    if (localMode) ack()
+                }
             }
             is InstantControls.Hit.Ctl -> {
                 fastDone = true
@@ -1771,6 +1781,9 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         addEntry("info", msg)
         scope.launch(Dispatchers.IO) { runCatching { app.repo.log("Learned repeated task", true, sentence.take(90)) } }
     }
+
+    internal fun isOffScreen(): Boolean = offScreen()
+    internal fun resetFast() { fastJob?.cancel(); fastDone = false; buf.setLength(0); lastKind = "" }
 
     internal fun flushSpeech() {
         fastJob?.cancel(); fastDone = false

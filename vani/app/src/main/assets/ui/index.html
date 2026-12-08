@@ -1426,8 +1426,8 @@ function insLegacy(){
     +'<div class="card"><input class="f" id="insNewSay" placeholder="When I say, e.g. light"><input class="f" id="insNewRun" placeholder="Run, e.g. flashlight on"><button class="btn" data-a="insAdd">Add control</button></div>'
     +'<button class="chip" data-a="insReset">Reset to defaults</button>';
 }
-let INS_RST=false,INS_SEQ=0,INS_T=0;
-try{native('instantGet').then(r=>{if(r){INS=r;INS.apps=true;try{renderSettings()}catch(e){}}}).catch(()=>{})}catch(e){}
+let INS_RST=false,INS_SEQ=0,INS_T=0,INS_OK=false;
+try{native('instantGet').then(r=>{if(r){INS=r;INS.apps=true;INS_OK=true;try{renderSettings()}catch(e){}}}).catch(()=>{})}catch(e){}
 function syncInsRow(i){
   const c=INS.list[i];if(!c)return;
   const w=insWords(c),b=$('inb'+i),s=$('ins'+i);
@@ -1441,7 +1441,7 @@ async function saveIns(redraw,msg){
   try{
     const r=await native('instantSet',payload);
     if(seq!==INS_SEQ)return;
-    if(r){INS=r;INS.apps=true}
+    if(r){INS=r;INS.apps=true;INS_OK=true}
     if(redraw)renderIns();
     else{
       INS.list.forEach((c,i)=>{
@@ -1459,7 +1459,7 @@ function saveInsSoon(){clearTimeout(INS_T);INS_T=setTimeout(()=>saveIns(false),2
 const ACT={
   actTab(d){actPg(d.id)},
   liveBtn(){const e=S.prefs.liveEngine;native(S.live?'liveStop':(e==='local'?'liveStartLocal':'liveStart')).catch(fail)},
-  insChain(){INS.chain=!INS.chain;saveIns(true)},
+  async insChain(){const next=!INS.chain;INS.chain=next;if(!INS_OK){try{const r=await native('instantSet',{chain:next});if(r){INS=r;INS.apps=true;INS_OK=true}try{renderSettings()}catch(e){}}catch(e){fail(e)}return}saveIns(true)},
   insApps(){INS.apps=!INS.apps;saveIns(true)},
   insTog(d){const c=INS.list[+d.i];c.on=!c.on;saveIns(true)},
   insDel(d){INS.list.splice(+d.i,1);INS_OPEN=new Set();saveIns(true,'Control deleted')},

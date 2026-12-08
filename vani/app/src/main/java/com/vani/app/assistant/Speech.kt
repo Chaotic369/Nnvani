@@ -51,7 +51,7 @@ class Speech(private val ctx: Context) {
                 override fun onEndOfSpeech() { if (instant) { h.removeCallbacks(expire); h.removeCallbacks(partialFallback); h.postDelayed(partialFallback, if (noWait) 0L else 450L); rec?.stopListening() } }
                 override fun onPartialResults(p: Bundle?) {
                     val t = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    if (t.isNotBlank()) { if (t != lastText) { lastText = t; heardSpeech = true; cb.onPartial(t); h.removeCallbacks(earlyFire); if (early?.invoke(t) == true) h.postDelayed(earlyFire, if (noWait) 0L else 350L) }; if (!instant) restartTimer() }
+                    if (t.isNotBlank()) { if (t != lastText) { lastText = t; heardSpeech = true; cb.onPartial(t); h.removeCallbacks(earlyFire); if (early?.invoke(t) == true) h.postDelayed(earlyFire, if (instant) 0L else 180L) }; if (!instant) restartTimer() }
                 }
                 override fun onResults(r: Bundle?) {
                     h.removeCallbacks(expire); h.removeCallbacks(partialFallback); h.removeCallbacks(earlyFire)

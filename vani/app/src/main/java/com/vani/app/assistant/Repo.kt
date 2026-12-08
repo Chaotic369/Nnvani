@@ -153,6 +153,8 @@ class Repo(private val ctx: Context, private val dao: VaniDao) {
     fun matcherNow(): IntentMatcher? = cached?.matcher
     /** The saved apps from memory, empty until the first load has finished. */
     fun appsNow(): List<AppDef> = cached?.data?.first ?: emptyList()
+    /** The saved actions from memory, empty until the first load has finished. */
+    fun actionsNow(): List<ActionDef> = cached?.data?.second ?: emptyList()
     /** Loads the cache ahead of the first command. */
     suspend fun warm() { runCatching { cache() }; runCatching { peopleNow() }; runCatching { withContext(Dispatchers.IO) { InstantControls.warmApps(ctx) } } }
 

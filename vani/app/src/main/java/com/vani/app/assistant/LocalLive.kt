@@ -253,13 +253,20 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
      */
     private fun onSegment(samples: FloatArray, t: String, matcher: IntentMatcher) {
         holdJob?.cancel()
+        val apps = app.repo.appsNow(); val actions = app.repo.actionsNow()
+        fun matchFast(s: String): LocalIntent = when (val ins = InstantControls.find(app, s, apps, actions = actions)) {
+            is InstantControls.Hit.Open -> LocalIntent.OpenApp(ins.app)
+            is InstantControls.Hit.Ctl -> ins.control
+            is InstantControls.Hit.Action -> LocalIntent.RunAction(ins.action, emptyMap())
+            null -> matcher.match(s)
+        }
         val out: Segmenter.Out? = synchronized(segLock) {
             segAudio += samples
-            segmenter.onSegment(t) { matcher.match(it) }.also { if (it is Segmenter.Out.Fire) segAudio.clear() }
+            segmenter.onSegment(t) { matchFast(it) }.also { if (it is Segmenter.Out.Fire) segAudio.clear() }
         }
         when (val o = out) {
             null -> {}
-            is Segmenter.Out.Fire -> if (!fireNow(o.text, matcher.match(forMatch(o.text)))) live.scope.launch(Dispatchers.Main) { live.speechReplace("you", o.text); live.flushSpeech(); submit(forMatch(o.text), typed = false) }
+            is Segmenter.Out.Fire -> if (!fireNow(o.text, matchFast(forMatch(o.text)))) live.scope.launch(Dispatchers.Main) { live.speechReplace("you", o.text); live.flushSpeech(); submit(forMatch(o.text), typed = false) }
             is Segmenter.Out.Hold -> {
                 live.scope.launch(Dispatchers.Main) { live.speechReplace("you", o.text) }
                 holdJob = live.scope.launch { delay(o.ms); releaseHeld() }
@@ -277,7 +284,15 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
             live.speechReplace("you", text)
             val taken = live.instantTook(clean)
             live.flushSpeech()
-            try { if (!taken) dispatch(intent, clean, null) }
+            try {
+                if (!taken) {
+                    if (intent is LocalIntent.OpenApp && !live.isOffScreen() && InstantControls.launch(app, intent.app.packageName)) {
+                        confirmQuietly("Opening ${intent.app.label}.")
+                    } else {
+                        dispatch(intent, clean, null)
+                    }
+                }
+            }
             catch (e: CancellationException) { throw e }
             catch (e: Throwable) { say("Something went wrong: ${e.message ?: e.javaClass.simpleName}", ok = false) }
             if (live.active.value) app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
@@ -350,7 +365,12 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                     }
                     speech.pick = { alts -> bestAlt(alts) }
                     speech.noWait = InstantControls.noWait(app)
-                    speech.early = { t -> val c = forMatch(pretty(t)); c.isNotBlank() && runCatching { InstantControls.find(app, c, app.repo.appsNow())?.waitMs == 0L }.getOrDefault(false) }
+                    speech.early = { t ->
+                        val c = forMatch(pretty(t))
+                        c.isNotBlank() && runCatching {
+                            live.instantTook(c) || InstantControls.find(app, c, app.repo.appsNow(), actions = app.repo.actionsNow())?.waitMs == 0L
+                        }.getOrDefault(false)
+                    }
                     speech.bias = runCatching {
                         val (ap, ac, _) = app.repo.snapshot()
                         InstantControls.hints(app, ap.map { it.label } + ac.flatMap { listOf(it.name) + it.phrases })
@@ -362,6 +382,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                         done.complete("" to null)
                         speech.stop()
                         if (shown) live.speechReplace("you", "")
+                        live.resetFast()
                         delay(if (speech.noWait) 0L else 100L)
                         continue
                     }
@@ -373,7 +394,9 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                     } else if (error == "I didn't hear anything.") {
                         failures = 0
                         if (shown) live.speechReplace("you", "")
+                        live.resetFast()
                     } else {
+                        live.resetFast()
                         failures++
                         if (failures >= 5 || error == "Microphone permission is missing.") { live.failLocal(error); break }
                         delay(700L * failures)
@@ -392,10 +415,11 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
         if (alts.size < 2) return alts.firstOrNull().orEmpty()
         val m = app.repo.matcherNow()
         val known = app.repo.appsNow()
+        val acts = app.repo.actionsNow()
         fun isKnown(s: String): Boolean {
             val c = forMatch(pretty(s))
             if (c.isBlank()) return false
-            return runCatching { InstantControls.find(app, c, known) != null || (m != null && m.match(c) !is LocalIntent.None) }.getOrDefault(false)
+            return runCatching { InstantControls.find(app, c, known, actions = acts) != null || (m != null && m.match(c) !is LocalIntent.None) }.getOrDefault(false)
         }
         return alts.firstOrNull { isKnown(it) } ?: alts.first()
     }
@@ -403,8 +427,16 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
     private suspend fun onSystemText(raw: String) {
         val t = pretty(raw)
         val clean = forMatch(t)
-        if (clean.isBlank()) return
-        if (!fireNow(t, app.repo.matcher().match(clean))) {
+        if (clean.isBlank()) { live.resetFast(); return }
+        if (live.instantTook(clean)) { live.flushSpeech(); return }
+        val (apps, actions, _) = app.repo.snapshot()
+        val intent = when (val ins = InstantControls.find(app, clean, apps, actions = actions)) {
+            is InstantControls.Hit.Open -> LocalIntent.OpenApp(ins.app)
+            is InstantControls.Hit.Ctl -> ins.control
+            is InstantControls.Hit.Action -> LocalIntent.RunAction(ins.action, emptyMap())
+            null -> app.repo.matcher().match(clean)
+        }
+        if (!fireNow(t, intent)) {
             live.speechReplace("you", t); live.flushSpeech(); submit(clean, typed = false)
         }
     }
