@@ -345,7 +345,9 @@ input,textarea,select,button{border:0;outline:none}
 /* orb lower, not centered */
 #home .orbw{padding-top:12vh;padding-bottom:2vh}
 /* other pages lower, not centered */
-#acts,#chat,#set{padding-top:8vh}
+#acts,#chat,#set{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + 24px))}
+#acts #tasksPg,#acts #ctlPg{margin-top:0;padding-top:0}
+#acts #actTabs{margin-top:0}
 /* icons without backgrounds */
 .acci,.ap,#apps .app .ap,.appic,#orb i,#orb:active i{background:none;background-color:transparent;box-shadow:none}
 #apps .app.open>.row:first-child{background:none}
@@ -594,6 +596,13 @@ html.tint #bgfx,html.tint #edgefx,html.tint::before{filter:hue-rotate(var(--hue)
 @keyframes vglow{from{opacity:.45}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#ph.speaking #edgefx{animation:none}}
 #home #stat,#home #lcap,#home .lcap{display:none!important}
+#actTabs{display:flex;gap:8px;padding:0 16px 10px}
+#actTabs .chip{flex:1;padding:10px}
+#actTabs .chip.p{box-shadow:inset 0 -2px 0 var(--ac)!important}
+#tasksPg,#ctlPg{display:flex;flex-direction:column}
+#tasksPg[hidden],#ctlPg[hidden]{display:none}
+#tasksPg>.body{overflow:visible;flex:none}
+#ctlPg{gap:10px;padding:0 16px 28px}
 </style></head><body>
 <div id="ph">
  <div id="banner">Browser preview · sample data. The real app talks to your phone.</div>
@@ -617,14 +626,18 @@ html.tint #bgfx,html.tint #edgefx,html.tint::before{filter:hue-rotate(var(--hue)
   </section>
   <section class="scr" id="acts">
    <div class="bar"><h1>Apps &amp; Actions</h1></div>
+   <div id="actTabs"><button class="chip p" data-a="actTab" data-id="tasks">Tasks</button><button class="chip" data-a="actTab" data-id="ctl">Controls</button></div>
+   <div id="ctlPg" hidden></div>
+   <div id="tasksPg">
    <input id="aq" type="search" placeholder="Search app, package or action" data-in="aq">
    <div class="body" id="apps" style="padding-top:10px"></div>
-   <div style="padding:8px 16px"><button class="btn" style="width:100%" data-a="pick"><i data-ic="plus"></i> Add app</button></div>
+   <div style="padding:8px 16px"><button class="btn dl" style="width:100%" data-a="pick"><span><i data-ic="plus"></i> Add app</span><small>Pick from installed apps</small></button></div>
       <div class="acx">
        <h3>Recent</h3><div id="hist" class="card hist mut">No runs yet.</div>
        <h3>Learned skills</h3><div id="lskills" class="card hist mut">Nothing learned yet. Finish a task in Live mode and Vani saves it.</div>
            <div class="row"><h3>Live sessions</h3><span class="sp"></span><button class="chip" data-a="clearLive">Clear</button></div><div id="lsess" class="card hist mut">No live sessions yet.</div>
       </div>
+   </div>
   </section>
   <section class="scr" id="chat">
    <div class="bar" style="position:relative"><h1>Vani Live</h1><button id="cclr" class="chip" data-a="chatClear"><i data-ic="trash"></i> Clear</button></div>
@@ -972,7 +985,7 @@ function appCard(ap){
      +(showCt?'<span class="albl">Contacts · “Vani, call mom”</span>'
      +S.aliases.map(c=>'<div class="ctrow"><div>“'+esc(c.alias)+'” → '+esc(c.contactName)+'<div class="mut">'+esc(c.number)+'</div></div><button class="chip" data-a="delAlias" data-al="'+esc(c.alias)+'" aria-label="Delete shortcut">'+ic('x')+'</button></div>').join('')
      +'<input class="f" data-in="ctq" placeholder="Search device contacts"><input class="f" data-in="cta" placeholder="Spoken name, e.g. mom (default: contact name)" style="display:none"><div class="ctres"></div>':'')
-     +'<div class="row"><button class="btn sp" data-a="newAct" data-p="'+esc(p)+'" data-ai="1">'+ic('spark')+' Describe it</button><button class="btn g sp" data-a="rec" data-p="'+esc(p)+'">'+ic('rec')+' Record</button></div>'
+     +'<div class="row"><button class="btn sp dl" data-a="newAct" data-p="'+esc(p)+'" data-ai="1"><span>'+ic('spark')+' Describe it</span><small>Gemini builds the steps</small></button><button class="btn g sp dl" data-a="rec" data-p="'+esc(p)+'"><span>'+ic('rec')+' Record</span><small>Teach it by doing</small></button></div>'
      +'<button class="btn d" data-a="rm" data-p="'+esc(p)+'">'+ic('trash')+' '+(S.rm===p?'Tap again to remove '+esc(ap.label)+' and its actions':'Remove')+'</button></div>';
   }
   return '<div class="card acard '+(open?'open':'')+'"><button class="ahead" data-a="togApp" data-p="'+esc(p)+'">'+appIcon(p)+'<span class="sp"><b>'+esc(ap.label)+'</b><span class="mono">'+esc(p)+'</span></span><span class="chip cnt">'+acts.length+'</span><span class="chev">'+ic('chev')+'</span></button>'+body+'</div>';
@@ -1001,6 +1014,7 @@ function renderEditor(){
   const e=ED;if(!e)return;const ap=S.apps.find(a=>a.packageName===e.p);
   openSheet('<div class="row"><h3 class="sp">'+(e.rec?'Review recording':'Action for '+esc(ap?ap.label:e.p))+'</h3><button class="chip" data-a="closeSheet">Close</button></div>'
    +'<input class="f" data-in="edname" placeholder="Action name, e.g. Message {contact}" value="'+esc(e.name)+'"><div class="mut">Use {name} inside text to ask for a value each run.</div>'
+   +'<input class="f" data-in="edph" placeholder="Spoken / phonetic phrases, comma separated" value="'+esc((e.phrases||[]).join(', '))+'">'
    +((e.adv||e.rec)?e.steps.map(stepCard).join('')
      +'<span class="albl">Add step</span><div class="chips">'+Object.keys(LABEL).map(t=>'<button class="chip" data-a="addStep" data-t="'+t+'">'+LABEL[t]+'</button>').join('')+'</div>'
      +(e.rec?'':'<button class="btn g" data-a="togAdv">Hide steps</button>')
@@ -1119,9 +1133,10 @@ function renderSettings(){
         +'<div class="mut">Live model is used by Live mode (voice). Changes apply the next time you start Live mode.</div>'
     +'<div class="mut">The list comes from the live ListModels call. Free-tier limits differ per model and change; check ai.google.dev/gemini-api/docs/rate-limits for yours. Rate-limit errors are shown in chat and on Home.</div>');
   {const lm=p.localModel||{ready:false,files:[]},fl=(lm.files||[]).map(f=>'<div class="row"><span class="sp mut">'+esc(f.name)+'</span><span class="mut '+(f.size>0?'ok':'bad')+'">'+(f.size>0?(f.size>1048576?(f.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(f.size/1024))+' KB'):'missing')+'</span></div>').join('');
-  h+=sec('Local live mode','mic','<span class="albl">Live engine</span><div class="chips"><button class="chip'+(p.liveEngine==='local'||p.liveEngine==='system'?'':' p')+'" data-a="liveEng" data-id="cloud">Gemini Live (cloud)</button><button class="chip'+(p.liveEngine==='local'?' p':'')+'" data-a="liveEng" data-id="local">Local (this phone)</button><button class="chip'+(p.liveEngine==='system'?' p':'')+'" data-a="liveEng" data-id="system">Android system</button></div>'
+  h+=sec('Live mode','mic','<span class="albl">Live engine</span><div class="chips"><button class="chip'+(p.liveEngine==='local'||p.liveEngine==='system'?'':' p')+'" data-a="liveEng" data-id="cloud">Gemini Live (cloud)</button><button class="chip'+(p.liveEngine==='local'?' p':'')+'" data-a="liveEng" data-id="local">Local (this phone)</button><button class="chip'+(p.liveEngine==='system'?' p':'')+'" data-a="liveEng" data-id="system">Android system</button></div>'
     +'<div class="mut">'+(p.liveEngine==='system'?'Android system: your voice is recognised by the phone’s default speech service, so no model files are needed. Depending on the phone, that service may send audio to Google or another provider. The microphone pauses while Vani talks, and some phones play a short sound each time listening restarts.':'Local: your voice is recognised on this phone by sherpa-onnx (no audio is sent anywhere), replies are read by the phone’s text-to-speech, and Gemini is used only as a text brain to choose the tools.')+' Every trigger (wake word, volume keys, floating button, tile, mic tap) uses the engine selected here.</div>'
-    +'<button class="btn" data-a="liveLocal">'+ic('mic')+' '+(S.live?'Stop live mode':'Start local live mode')+'</button>'
+    +'<button class="btn" data-a="liveBtn">'+ic('mic')+' '+(S.live?'Stop ':'Start ')+(p.liveEngine==='local'?'local':p.liveEngine==='system'?'system':'Gemini')+' live mode</button>'
+    +(S.live?'<div class="mut ok">Started '+(p.liveEngine==='local'?'local':p.liveEngine==='system'?'system':'Gemini')+' live mode.</div>':'')
     +'<div style="display:'+(p.liveEngine==='system'?'none':'contents')+'"><span class="albl">Speech models (tap one to use it)</span>'
     +((lm.models||[]).length?(lm.models||[]).map(m=>'<div class="row"><button class="chip sp'+(m.id===lm.active?' p':'')+'" data-a="localSelect" data-id="'+esc(m.id)+'">'+esc(m.name)+'</button><button class="chip" data-a="localDelete" data-id="'+esc(m.id)+'">Delete</button></div>').join(''):'<div class="mut">No speech model imported yet.</div>')
     +'<span class="albl">Files of the selected model</span>'+fl
@@ -1135,7 +1150,7 @@ function renderSettings(){
     +'</div>'
     +trow('Offline only (no Gemini)','Understands only saved actions, “open &lt;app&gt;” and “call &lt;contact&gt;”. '+(p.liveEngine==='system'?'Gemini is not called, but the phone’s speech service may still use the internet.':'Nothing leaves the phone.'),'localOffline',!!p.localOffline)
     +'<div class="mut">Download any model from github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models (and silero_vad.onnx once). Pick all files of ONE model together, then tap Import: Whisper = encoder + decoder + tokens; Zipformer (for example the 20M model) = encoder + decoder + joiner + tokens, choose Streaming above for streaming ones; NeMo / Paraformer = model.onnx + tokens.txt. Each import is added to the list, so you can switch between models and compare. English models suit Indian English best. How long Vani waits after you stop speaking is the “Silence before action” slider below. Say “stop” to interrupt a task. The Gemini model for the brain is the normal Model above.</div>');}
-  h+=sec('Voice','mic',trow('Turbo steps (safety switch)','Cuts the pauses between action steps and skips waiting for the screen to settle. Fastest execution, but taps can land before a screen is ready. Turn it off if actions start missing.','turboSteps',p.turboSteps)+trow('Only act when I say “Vani”','Vani stays on and listens, but only does something when your sentence starts with “Vani”, for example “Vani open WhatsApp”. Everything else is ignored.','vaniFirst',p.vaniFirst)+'<div class="row"><span class="sp">Silence before action</span><span class="mut" id="silv">'+(p.silenceSec<0.05?'Instant':Number(p.silenceSec).toFixed(1)+' s')+'</span></div><input type="range" min="0" max="10" step="0.1" value="'+p.silenceSec+'" data-in="sil" aria-label="Silence before action in seconds" style="width:100%"><div class="mut">How long Vani waits after you stop speaking before acting. Speaking again restarts the timer. Vani uses its own timer because many recognizers ignore silence settings. Slide fully left for <b>Instant</b>: no wait at all, Vani acts the moment you stop (fastest, may cut off long sentences).</div>');
+  h+=sec('Voice','mic','<div class="row"><div class="sp"><div>Continuous mode</div><div class="mut">Gemini Live only. Runs each command as you say it and keeps listening. Vani speaks 1.5 s after you stop. Restart Live after changing.</div></div><button class="sw'+(INS.chain?' on':'')+'" role="switch" aria-checked="'+!!INS.chain+'" data-a="insChain"></button></div>'+trow('Turbo steps (safety switch)','Cuts the pauses between action steps and skips waiting for the screen to settle. Fastest execution, but taps can land before a screen is ready. Turn it off if actions start missing.','turboSteps',p.turboSteps)+trow('Only act when I say “Vani”','Vani stays on and listens, but only does something when your sentence starts with “Vani”, for example “Vani open WhatsApp”. Everything else is ignored.','vaniFirst',p.vaniFirst)+'<div class="row"><span class="sp">Silence before action</span><span class="mut" id="silv">'+(p.silenceSec<0.05?'Instant':Number(p.silenceSec).toFixed(1)+' s')+'</span></div><input type="range" min="0" max="10" step="0.1" value="'+p.silenceSec+'" data-in="sil" aria-label="Silence before action in seconds" style="width:100%"><div class="mut">How long Vani waits after you stop speaking before acting. Speaking again restarts the timer. Vani uses its own timer because many recognizers ignore silence settings. Slide fully left for <b>Instant</b>: no wait at all, Vani acts the moment you stop (fastest, may cut off long sentences).</div>');
   h+=sec('Voice output','mic','<span class="albl">Play Vani’s voice through</span><div class="chips"><button class="chip'+(p.voiceOutput==='earpiece'?'':' p')+'" data-a="vout" data-id="speaker">Loudspeaker</button><button class="chip'+(p.voiceOutput==='earpiece'?' p':'')+'" data-a="vout" data-id="earpiece">Earpiece</button></div><div class="mut">Loudspeaker is louder and follows the media volume. If Vani hears itself or interrupts itself, lower the volume, use headphones, or switch to Earpiece. Headphones and Bluetooth are always used when connected. Applies the next time you start Live mode.</div>');
   h+=sec('Sending and speed','spark',trow('Ask before sending messages','Off: a clear request (“send the screenshot to Raja”) goes straight through with no card. On: Vani asks you once first. Applies the next time you start Live mode.','askBeforeSend',!!p.askBeforeSend)
     +trow('Read the screen before each reply','Local live mode. On: Vani reads the screen before answering, which is more accurate but adds about half a second to a second. Off: faster; Vani reads the screen only when it needs to.','autoReadScreen',p.autoReadScreen!==false)
@@ -1189,8 +1204,234 @@ EV.recording=d=>{
   renderEditor();
 };
 
+/* ---------- instant controls ---------- */
+let INS={apps:true,list:[]};
+function actPg(p){
+  $('tasksPg').hidden=p!=='tasks';$('ctlPg').hidden=p!=='ctl';
+  document.querySelectorAll('#actTabs .chip').forEach(b=>b.classList.toggle('p',b.dataset.id===p));
+  if(p==='ctl'){renderIns();native('instantGet').then(r=>{if(r)INS=r;renderIns()}).catch(fail)}
+}
+let INS_OPEN=new Set(),INS_Q='';
+(function(){const s=document.createElement('style');s.textContent=`
+#acts,#sheet{--ma:#000;--mc:#0a0a0a;--mb:#1f1f1f;--mm:#8a8a8a;color:#ececec}
+#acts,#sheet .sh{background:#000}
+#acts .card,#acts .pi,#acts .icr,#acts .icn{background:#000}
+#acts .card,#acts .pi,#acts .icn{border-color:#1f1f1f}
+#acts *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;text-shadow:none!important}
+#acts .bar{padding-top:4px;padding-bottom:0;background:var(--ma)}
+#acts .bar h1{font-size:14px;font-weight:600}
+#acts .card{padding:5px 8px;gap:3px;border-radius:6px;background:var(--mc);border:1px solid var(--mb)}
+#acts .chip{padding:2px 7px;font-size:10px;min-height:0;border-radius:5px;background:var(--mc);border:1px solid var(--mb)}
+#acts .chip.p{background:var(--ac);border-color:var(--ac);color:#fff}
+#acts .btn{padding:5px 9px;font-size:11px;min-height:0;border-radius:6px}
+#acts .f{padding:4px 7px;font-size:11px;min-height:0;border-radius:5px;background:var(--ma);border:1px solid var(--mb)}
+#acts .mut{font-size:10px;color:var(--mm)}
+#acts h3{font-size:11px}
+#acts .ahead{padding:3px 2px}
+#acts .ahead .i,#acts .chev .i{width:13px;height:13px}
+#acts .ahead img,#acts .ahead canvas{width:20px;height:20px}
+#acts .agrid{gap:3px}
+#acts .pi{padding:4px 6px;background:var(--mc);border:1px solid var(--mb)}
+#actTabs{padding:0 8px;display:flex;gap:0;background:#000;border-bottom:1px solid #1f1f1f}
+#actTabs::before,#actTabs::after,#actTabs .chip::before,#actTabs .chip::after{display:none!important;content:none!important}
+@keyframes tabin{from{background-size:0% 3px;transform:translateY(2px);opacity:.6}to{background-size:100% 3px;transform:none;opacity:1}}
+#acts #actTabs .chip{flex:1;padding:9px 4px;font-size:12px;font-weight:500;border:0;border-radius:0;background:#000;color:#7a7a7a;filter:none;box-shadow:none!important;text-shadow:none;transition:color .15s,background-color .15s}
+#acts #actTabs .chip.p{background-color:#1c1c1c!important;background-color:color-mix(in srgb,var(--ac) 20%,#000)!important;background-image:linear-gradient(var(--ac),var(--ac))!important;background-repeat:no-repeat!important;background-position:left bottom!important;background-size:100% 3px!important;color:var(--ac)!important;font-weight:700;border:0;animation:tabin .22s ease-out}
+.icbar{display:flex;gap:4px;padding:3px 8px;flex-wrap:wrap}
+#ctlPg .icq{padding:0 8px 3px}
+.icr{border-bottom:1px solid var(--mb);padding:0 8px;background:var(--ma)}
+.ich{display:flex;align-items:center;gap:5px;padding:4px 0;font-size:11px;cursor:pointer}
+.ich b{font-weight:600;white-space:nowrap}
+.ich>.sp{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icr.off .ich b{color:var(--mm)}
+.icb{display:flex;flex-direction:column;gap:3px;padding:2px 0 6px}
+.icw{display:flex;flex-wrap:wrap;gap:3px}
+.icx{background:none;border:0;color:inherit;margin-left:3px;padding:0 2px;font-size:12px}
+.icn{display:flex;flex-direction:column;gap:3px;padding:6px 8px}
+#acts .bar{padding:9px 12px 6px;border-bottom:1px solid #1a1a1a}
+#acts .bar h1{font-size:13px;font-weight:600;letter-spacing:.03em;color:#f2f2f2}
+#acts .card,#acts .pi,#acts .icn{border-radius:3px;background:#080808;border:1px solid #222}
+#acts .chip{border-radius:3px;font-weight:500;letter-spacing:.01em}
+#acts .btn{border-radius:3px;font-weight:600;letter-spacing:.02em}
+#acts .btn.g{background:#080808;border:1px solid #2a2a2a;color:#ddd}
+#acts .f{background:#050505;border:1px solid #262626;border-radius:3px;color:#ececec}
+#acts .f:focus{outline:0;border-color:var(--ac)}
+#acts .albl,#acts h3{font-size:9px;text-transform:uppercase;letter-spacing:.09em;color:#7a7a7a;font-weight:600}
+#acts #actTabs .chip{text-transform:uppercase;letter-spacing:.08em;font-size:10px;font-weight:600}
+#acts #actTabs .chip.p{color:#fff!important}
+#insL{border-top:1px solid #1f1f1f}
+#insL::before{content:"Control  ·  Command / triggers  ·  State";display:block;padding:5px 12px;font-size:9px;text-transform:uppercase;letter-spacing:.09em;color:#6f6f6f;background:#050505;border-bottom:1px solid #1f1f1f}
+.icr{padding:0 12px;border-bottom:1px solid #161616;background:#000}
+.icr:hover{background:#070707}
+.icr.open{background:#070707;border-left:2px solid var(--ac);padding-left:10px}
+.ich{min-height:30px;gap:8px}
+.ich b{flex:0 0 34%;overflow:hidden;text-overflow:ellipsis;font-weight:500;color:#e8e8e8}
+.ich>.sp{font-family:ui-monospace,Menlo,monospace;font-size:10px;color:#777}
+#acts .ich .chip{min-width:34px;text-align:center;background:#080808;color:#8a8a8a;border:1px solid #2a2a2a;font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+#acts .ich .chip.p{background:#0c2315;color:#4ade80;border-color:#1f5a35}
+.icb .mut{text-transform:uppercase;letter-spacing:.07em;font-size:9px;color:#6f6f6f}
+#acts .icw .chip{background:#0e0e0e;border:1px solid #2a2a2a;color:#d6d6d6;font-family:ui-monospace,Menlo,monospace}
+#acts #aq{display:block;width:calc(100% - 24px);box-sizing:border-box;margin:8px 12px 6px;padding:6px 9px;font-size:11px;background:#050505;border:1px solid #262626;border-radius:3px;color:#ececec}
+#acts #aq:focus{outline:0;border-color:var(--ac)}
+#acts *,#acts *::before,#acts *::after{border:0!important;border-color:transparent!important}
+#acts .card,#acts .pi,#acts .icn,#acts .icr.open{background:#151515!important}
+#acts .f,#acts #aq,#ctlPg .icq .f{background:#1c1c1c!important;color:#f2f2f2!important;box-shadow:none!important}
+#acts .f::placeholder,#acts #aq::placeholder{color:#8a8a8a}
+#acts .f:focus,#acts #aq:focus{box-shadow:0 0 0 1px var(--ac)!important}
+#acts .chip,#acts .ich .chip,#acts .icw .chip,#acts .btn,#acts .btn.g{background:#222!important;color:#e6e6e6!important}
+#acts .ich b,#acts .ahead b,#acts .card b,#acts h3,#acts .bar h1{color:#f2f2f2!important}
+#acts .mut,#acts .albl{color:#9a9a9a!important}
+#acts .ich>.sp{color:#a0a0a0!important}
+#acts .icr{background:#0a0a0a!important}
+#acts .chip.p{background:var(--ac)!important}
+#acts .ich .chip.p{background:#0c2315!important}
+#acts .btn:not(.g):not(.d){background:var(--ac)!important}
+#acts #actTabs{background:#151515!important}
+#acts #actTabs .chip{background:transparent!important}
+#acts #actTabs .chip.p{background-color:color-mix(in srgb,var(--ac) 22%,#000)!important}
+#acts,#acts #tasksPg,#acts #ctlPg,#acts .bar,#acts .body,#acts .acx,#sheet .sh{background:#000!important}
+#acts .card,#acts .pi,#acts .icn,#acts .icr,#acts .ahead,#acts #insL::before{background:#000!important}
+#acts .card,#acts .pi,#acts .icn{border-radius:12px!important;border:1px solid #1f1f1f}
+#acts .chip,#acts .ich .chip,#acts .icw .chip{border-radius:999px!important;background:#000;border:1px solid #2a2a2a}
+#acts .chip.p{background:var(--ac)!important;border-color:var(--ac)!important}
+#acts .ich .chip.p{background:#000!important;border-color:#1f5a35!important;color:#4ade80}
+#acts .btn,#acts .btn.g{border-radius:10px!important;background:#000;border:1px solid #2a2a2a}
+#acts .btn:not(.g):not(.d){background:var(--ac);border-color:var(--ac);color:#fff}
+#acts .f,#acts #aq,#ctlPg .icq .f{border-radius:10px!important;background:#000!important;border:1px solid #262626}
+#acts #actTabs{margin:8px 12px;padding:3px;gap:4px;border:1px solid #1f1f1f;border-radius:12px}
+#acts #actTabs .chip{border-radius:9px!important;background:#000!important;border:0}
+#acts #actTabs .chip.p{border-radius:9px!important;background-color:#1c1c1c!important;background-color:color-mix(in srgb,var(--ac) 22%,#000)!important;background-image:none!important;border-bottom:0}
+#acts .icr.open{border-left:0;padding-left:12px;border-radius:10px;margin:2px 6px}
+#acts .icr{border-radius:10px}
+#insL{border-top:0}
+#insL::before{border-radius:10px;margin:0 6px 4px;border:1px solid #161616}
+#acts .icbar{padding:8px 12px 6px;gap:6px;border-bottom:1px solid #161616}
+#ctlPg .icq{padding:8px 12px 8px;margin:0}
+#ctlPg .icq .f{display:block;width:100%;box-sizing:border-box;padding:6px 9px;font-size:11px}
+#acts .icn{margin:10px 12px}
+#acts,#acts #tasksPg,#acts #ctlPg,#acts .bar,#acts .body,#acts .acx,#sheet .sh{background:#2a2a2a!important}
+#acts #actTabs,#acts .icbar,#acts .icq,#acts #insL{background:#2a2a2a!important}
+#acts .card,#acts .pi,#acts .icn,#acts .icr.open,#acts .ahead,#acts #insL::before{background:#353535!important}
+#acts .icr{background:#2a2a2a!important}
+#acts .icr:hover{background:#303030!important}
+#acts .f,#acts #aq,#ctlPg .icq .f{background:#404040!important;color:#f5f5f5!important}
+#acts .f::placeholder,#acts #aq::placeholder{color:#a8a8a8}
+#acts .chip,#acts .ich .chip,#acts .icw .chip,#acts .btn,#acts .btn.g{background:#484848!important;color:#f0f0f0!important}
+#acts .chip.p{background:var(--ac)!important;color:#fff!important}
+#acts .ich .chip.p{background:#1f4a30!important;color:#6ee7a0!important}
+#acts .btn:not(.g):not(.d){background:var(--ac)!important;color:#fff!important}
+#acts #actTabs{background:#353535!important}
+#acts #actTabs .chip{background:transparent!important;color:#b5b5b5!important}
+#acts #actTabs .chip.p{background-color:var(--ac)!important;color:#fff!important}
+#acts .mut,#acts .albl{color:#b0b0b0!important}
+#acts .ich>.sp{color:#bdbdbd!important}
+#acts .dl{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;line-height:1.25}
+#acts .btn.dl{align-items:center;text-align:center}
+#acts .dl small{display:block;font-size:9px;font-weight:400;color:#d0d0d0!important;opacity:.85}
+#acts #tasksPg #aq{margin:4px 10px 3px!important;width:calc(100% - 20px)!important;padding:4px 8px!important;font-size:10px!important}
+#acts #apps{padding:2px 10px 0!important;gap:4px!important}
+#acts #apps .card{padding:3px 6px!important;gap:2px!important;border-radius:8px!important}
+#acts .acard .ahead{padding:2px 0!important;gap:6px!important}
+#acts .acard .ahead b{font-size:11px!important}
+#acts .acard .ahead .mono{font-size:8px!important}
+#acts .acard .ahead img,#acts .acard .ahead canvas,#acts .acard .ahead svg:not(.i){width:16px!important;height:16px!important}
+#acts .acard .chip.cnt{padding:1px 5px!important;font-size:9px!important}
+#acts .abody{gap:3px!important;padding:2px 0 4px!important}
+#acts .abody .albl{font-size:8px!important}
+#acts .abody .agrid .chip{padding:2px 6px!important;font-size:10px!important}
+#acts .abody .agrid .chip small,#acts #apps .agrid small{font-size:8px!important}
+#acts .abody .btn{padding:3px 7px!important;font-size:10px!important}
+#acts .abody .btn.dl small{font-size:8px!important}
+#acts .ctrow{font-size:10px!important;padding:2px 0!important}
+#acts #tasksPg>div[style*="padding:8px 16px"]{padding:4px 10px!important}
+#acts #tasksPg>div[style*="padding:8px 16px"] .btn{padding:4px 8px!important;font-size:10px!important}
+#acts .acx{padding:2px 10px 8px!important;gap:3px!important}
+#acts .acx h3{font-size:8px!important;margin:4px 0 2px!important}
+#acts .acx .card.hist{padding:4px 6px!important;font-size:10px!important}
+#acts .pi{padding:3px 6px!important;font-size:10px!important}
+#acts .dl>span,#acts .btn>span{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+#acts i[data-ic]{display:inline-flex;align-items:center}
+#acts .dl .i,#acts .btn .i,#acts .chip .i{width:12px;height:12px;flex:none}
+#acts .btn,#acts .btn.g,#acts .btn.d,#acts .btn:not(.g):not(.d){background:#000!important;color:#fff!important;border-color:#000!important}
+#acts .chip.p{background:#000!important;color:#fff!important;border-color:#000!important}
+#acts .ich .chip.p{background:#1f4a30!important;color:#6ee7a0!important}
+#acts #actTabs .chip.p{background-color:#000!important;color:#fff!important;background-image:none!important}
+`;document.head.appendChild(s)})();
+(function(){const s=document.createElement('style');s.textContent=`
+html body #acts,html body #acts #tasksPg,html body #acts #ctlPg,html body #acts .bar,html body #acts .body,html body #acts .acx,html body #sheet .sh{background:#000!important;color:#e8e8e8!important}
+html body #acts #actTabs,html body #acts .icq,html body #acts #insL,html body #acts .icbar{background:#000!important}
+html body #acts #actTabs{border-bottom:1px solid #1a1a1a!important}
+html body #acts .card,html body #acts .pi,html body #acts .icn,html body #acts .ahead,html body #acts #insL::before{background:#111!important}
+html body #acts .icr{background:#000!important}
+html body #acts .icr:hover{background:#0b0b0b!important}
+html body #acts .icr.open{background:#111!important}
+html body #acts .f,html body #acts #aq,html body #acts #ctlPg .icq .f{background:#181818!important;color:#f0f0f0!important}
+html body #acts .f::placeholder,html body #acts #aq::placeholder{color:#7d7d7d}
+html body #acts .chip,html body #acts .ich .chip,html body #acts .icw .chip,html body #acts .btn,html body #acts .btn.g,html body #acts .btn.d,html body #acts .btn:not(.g):not(.d){background:#1c1c1c!important;color:#eaeaea!important;border-color:#1c1c1c!important}
+html body #acts .chip.p{background:#2b2b2b!important;color:#fff!important;border-color:#2b2b2b!important}
+html body #acts .ich .chip.p{background:#12301e!important;color:#6ee7a0!important}
+html body #acts #actTabs .chip{background:transparent!important;color:#8a8a8a!important}
+html body #acts #actTabs .chip.p{background-color:#1a1a1a!important;color:#fff!important;background-image:linear-gradient(var(--ac),var(--ac))!important;background-repeat:no-repeat!important;background-position:left bottom!important;background-size:100% 2px!important}
+html body #acts .mut,html body #acts .albl{color:#8f8f8f!important}
+html body #acts .ich b,html body #acts .ahead b,html body #acts .card b,html body #acts h3,html body #acts .bar h1{color:#f2f2f2!important}
+html body #acts .ich>.sp{color:#a5a5a5!important}
+html body #acts .dl small{color:#a0a0a0!important}
+`;document.head.appendChild(s)})();
+function insWords(c){return String(c.say||'').split(',').map(s=>s.trim()).filter(Boolean)}
+function insAppOk(c){const r=String(c.run||'').toLowerCase().trim();return r.startsWith('open ')&&S.apps.some(a=>a.label.toLowerCase().replace(/\s+/g,'')===r.slice(5).replace(/\s+/g,''))}
+function insRow(c,i){
+  const w=insWords(c),o=INS_OPEN.has(i),bad=c.ok===false&&!insAppOk(c);
+  let h='<div class="icr'+(o?' open':'')+(c.on?'':' off')+'"><div class="ich" data-a="insOpen" data-i="'+i+'"><b>'+esc(c.name||c.run)+'</b>'+(bad?'<span class="bad">?</span>':'')+'<span class="mut sp">'+esc(c.name&&c.name!==c.run?c.run+' · '+w.join(', '):w.join(', '))+'</span><button class="chip'+(c.on?' p':'')+'" data-a="insTog" data-i="'+i+'">'+(c.on?'On':'Off')+'</button></div>';
+  if(o){
+    h+='<div class="icb"><span class="mut">Name</span><input class="f" data-in="insName" data-i="'+i+'" value="'+esc(c.name||'')+'" placeholder="Name, e.g. app 1">'
+     +'<span class="mut">Runs (command)</span><input class="f" data-in="insRun" data-i="'+i+'" value="'+esc(c.run)+'" autocapitalize="off">'
+     +(bad?'<div class="bad">Not recognised. Use a built-in command, or open followed by an app name from the Tasks page.</div>':'')
+     +'<span class="mut">Phonetic words (what you say, or how it may be heard)</span><div class="icw">'+(w.map((x,j)=>'<span class="chip">'+esc(x)+'<button class="icx" data-a="insWDel" data-i="'+i+'" data-j="'+j+'" aria-label="Remove word">×</button></span>').join('')||'<span class="mut">None yet</span>')+'</div>'
+     +'<div class="row"><input class="f sp" id="insw'+i+'" placeholder="Add word(s), comma separated" autocapitalize="off"><button class="chip p" data-a="insWAdd" data-i="'+i+'">Add</button></div>'
+     +'<div class="row"><button class="chip" data-a="insDel" data-i="'+i+'">'+ic('trash')+' Delete control</button></div></div>';
+  }
+  return h+'</div>';
+}
+function insList(){
+  const q=INS_Q.trim().toLowerCase(),el=$('insL');if(!el)return;
+  el.innerHTML=INS.list.map((c,i)=>(!q||String(c.name||'').toLowerCase().includes(q)||String(c.run||'').toLowerCase().includes(q)||String(c.say||'').toLowerCase().includes(q))?insRow(c,i):'').join('')||'<div class="mut" style="padding:6px 10px">No match.</div>';
+}
+function renderIns(){
+  INS.apps=true;
+  $('ctlPg').innerHTML=''
+    +'<div class="icq"><input id="insQ" class="f" type="search" data-in="insQ" placeholder="Search '+INS.list.length+' controls" value="'+esc(INS_Q)+'"></div>'
+    +'<div id="insL"></div>'
+    +'<div class="card icn"><b style="font-size:12px">Add control</b><input class="f" id="insNewName" placeholder="Name (main), e.g. app 1 or action 1"><input class="f" id="insNewRun" placeholder="Runs, e.g. open whatsapp or flashlight on" autocapitalize="off"><input class="f" id="insNewSay" placeholder="Phonetic words, comma separated (optional)" autocapitalize="off"><button class="btn dl" data-a="insAdd"><span>Add control</span><small>Saves name, command and words</small></button></div>'
+    +'<div class="card icn"><div class="row"><div class="sp"><b style="font-size:12px">Reset controls</b><div class="mut">Restores the default controls and removes your own.</div></div><button class="chip" data-a="insReset">'+(INS_RST?'Tap again to confirm':'Reset')+'</button></div></div>';
+  insList();
+}
+function insLegacy(){
+  $('ctlPg').innerHTML='<div class="card"><div class="row"><span class="sp">Continuous mode</span><button class="chip" data-a="insChain">'+(INS.chain?'On':'Off')+'</button></div><div class="mut">Gemini Live only. Runs each command as you say it and keeps listening. Vani speaks 1.5 s after you stop. Restart Live after changing.</div></div>'
+    +'<div class="card"><div class="row"><span class="sp">Open Tasks apps by name</span><button class="chip" data-a="insApps">'+(INS.apps?'On':'Off')+'</button></div><div class="mut">Controls run in Live mode the moment the words appear in the transcript. Separate several trigger words with commas.</div></div>'
+    +INS.list.map((c,i)=>'<div class="card"><div class="row"><b class="sp">'+esc(c.run)+'</b><button class="chip" data-a="insTog" data-i="'+i+'">'+(c.on?'On':'Off')+'</button><button class="chip" data-a="insDel" data-i="'+i+'" aria-label="Delete control">'+ic('x')+'</button></div>'
+      +'<input class="f" data-in="insSay" data-i="'+i+'" value="'+esc(c.say)+'" aria-label="Trigger words">'+(c.ok===false?'<div class="bad">This command is not recognised.</div>':'')+'</div>').join('')
+    +'<div class="card"><input class="f" id="insNewSay" placeholder="When I say, e.g. light"><input class="f" id="insNewRun" placeholder="Run, e.g. flashlight on"><button class="btn" data-a="insAdd">Add control</button></div>'
+    +'<button class="chip" data-a="insReset">Reset to defaults</button>';
+}
+let INS_RST=false;
+try{native('instantGet').then(r=>{if(r){INS=r;INS.apps=true;try{renderSettings()}catch(e){}}}).catch(()=>{})}catch(e){}
+async function saveIns(redraw){
+  INS.apps=true;
+  try{const r=await native('instantSet',INS);if(r){INS=r;INS.apps=true}if(redraw)renderIns();try{renderSettings()}catch(e){}}catch(e){fail(e)}
+}
 /* ---------- actions (click delegation) ---------- */
 const ACT={
+  actTab(d){actPg(d.id)},
+  liveBtn(){const e=S.prefs.liveEngine;native(S.live?'liveStop':(e==='local'?'liveStartLocal':'liveStart')).catch(fail)},
+  insChain(){INS.chain=!INS.chain;saveIns(true)},
+  insApps(){INS.apps=!INS.apps;saveIns(true)},
+  insTog(d){const c=INS.list[+d.i];c.on=!c.on;saveIns(true)},
+  insDel(d){INS.list.splice(+d.i,1);INS_OPEN=new Set();saveIns(true)},
+  insOpen(d){const i=+d.i;INS_OPEN.has(i)?INS_OPEN.delete(i):INS_OPEN.add(i);insList()},
+  insWAdd(d){const i=+d.i,el=$('insw'+i),c=INS.list[i];if(!el||!c)return;const add=el.value.split(',').map(s=>s.trim()).filter(Boolean);if(!add.length)return;const w=insWords(c);add.forEach(x=>{if(!w.some(y=>y.toLowerCase()===x.toLowerCase()))w.push(x)});c.say=w.join(', ');INS_OPEN.add(i);saveIns(true)},
+  insWDel(d){const i=+d.i,c=INS.list[i];if(!c)return;const w=insWords(c);w.splice(+d.j,1);c.say=w.join(', ');INS_OPEN.add(i);saveIns(true)},
+  insAdd(){const name=$('insNewName').value.trim(),run=$('insNewRun').value.trim().toLowerCase(),w=$('insNewSay').value.split(',').map(s=>s.trim()).filter(Boolean);if(!run)return toast('Enter what it should run');if(name&&!w.some(x=>x.toLowerCase()===name.toLowerCase()))w.unshift(name);if(!w.length)w.push(run);INS.list.push({name,say:w.join(', '),run,on:true});INS_OPEN.add(INS.list.length-1);saveIns(true)},
+  async insReset(){if(!INS_RST){INS_RST=true;renderIns();setTimeout(()=>{if(INS_RST){INS_RST=false;renderIns()}},3500);return}INS_RST=false;try{const r=await native('instantSet',{reset:true});if(r)INS=r;INS.apps=true;INS_OPEN=new Set();renderIns();try{renderSettings()}catch(e){}}catch(e){fail(e)}},
   mic(){native('listen').catch(fail)},
   openPatch(){native('openPatch').catch(fail)},
   go(){const t=$('hi').value.trim();if(!t)return;$('hi').value='';native('liveSend',{text:t}).catch(fail)},
@@ -1260,6 +1501,11 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t
 /* ---------- input delegation ---------- */
 let ctT=0;
 const INP={
+  insSay(t){INS.list[+t.dataset.i].say=t.value;saveIns(false)},
+  insName(t){INS.list[+t.dataset.i].name=t.value;saveIns(false)},
+  insRun(t){INS.list[+t.dataset.i].run=t.value.toLowerCase();saveIns(false)},
+  insQ(t){INS_Q=t.value;insList()},
+  edph(t){ED.phrases=t.value.split(',').map(s=>s.trim()).filter(Boolean)},
   aq(t){S.q=t.value;renderApps();if(S.q.trim()&&!pickList.length&&!pickLoading){pickLoading=true;native('installed').then(l=>{pickList=l;renderApps()}).catch(()=>{}).then(()=>{pickLoading=false})}},
   pin(t){S.pin[t.dataset.v]=t.value;const r=$('pRun');if(r)r.disabled=![...document.querySelectorAll('#dyn [data-in=pin]')].every(i=>i.value.trim())},
   rv(){const r=$('sRun');if(r)r.disabled=Object.values(runInputs()).some(v=>!v)},

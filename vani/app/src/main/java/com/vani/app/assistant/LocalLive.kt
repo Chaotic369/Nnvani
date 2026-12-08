@@ -274,8 +274,10 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
         val clean = forMatch(text)
         if (STOP.matches(clean.trim())) return false
         live.scope.launch {
-            live.speechReplace("you", text); live.flushSpeech()
-            try { dispatch(intent, clean, null) }
+            live.speechReplace("you", text)
+            val taken = live.instantTook(clean)
+            live.flushSpeech()
+            try { if (!taken) dispatch(intent, clean, null) }
             catch (e: CancellationException) { throw e }
             catch (e: Throwable) { say("Something went wrong: ${e.message ?: e.javaClass.simpleName}", ok = false) }
             if (live.active.value) app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
@@ -392,6 +394,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
     // ---------------------------------------------------------------- turns
     /** Text from the keyboard or from an endpointed utterance. "stop" interrupts the current turn. */
     fun submit(t0: String, typed: Boolean = true) {
+        if (live.instantTook(t0)) return
         var t = t0
         if (!typed && app.latestPrefs.vaniFirst && !STOP.matches(t.trim())) {
             val rest = VaniGate.strip(t)

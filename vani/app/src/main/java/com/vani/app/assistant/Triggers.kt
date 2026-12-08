@@ -360,6 +360,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 if (!LocalModel.ready(app)) { fail("Local live mode needs the model files: missing ${LocalModel.missing(app).joinToString()}. Import them in Settings > Local live mode."); return@launch }
             } else if (key.isNullOrBlank()) { fail("No Gemini API key saved. Add one in Settings."); return@launch }
             localMode = useLocal; fastVad = true
+            chain = !useLocal && InstantControls.chain(app); chainBuf.setLength(0); chainRan.clear(); chainAt = 0L
             ready = false; micWanted = mic; micOn.value = false
                         liveModel = app.settings.liveModelNow()
             val prefsNow = app.settings.prefsNow(); voiceOut = prefsNow.voiceOutput; policy = sendingPolicy(prefsNow.askBeforeSend); wakeRule = if (prefsNow.vaniFirst) VaniGate.WAKE_RULE else ""
@@ -436,6 +437,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     put("prefixPaddingMs", 40)
                     put("silenceDurationMs", if (app.latestPrefs.silenceSec < 0.05f) 80 else 350)
                 }
+                if (chain) put("activityHandling", "NO_INTERRUPTION")
             }
             putJsonArray("tools") { addJsonObject { put("functionDeclarations", declarations()) } }
             putJsonObject("inputAudioTranscription") {}
@@ -646,7 +648,12 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         t.play()
         val q = playQueue
         playJob = scope.launch(Dispatchers.IO) {
-            try { for (c in q) { t.write(c, 0, c.size); playingUntil = System.currentTimeMillis() + 700L; app.overlay.pushLiveLevel(rmsOf(c, c.size)) } } finally { playingUntil = 0L; runCatching { t.stop() }; t.release() }
+            try {
+                for (c in q) {
+                    while (chain && System.currentTimeMillis() - chainAt < 1_500L) delay(50)
+                    t.write(c, 0, c.size); playingUntil = System.currentTimeMillis() + 700L; app.overlay.pushLiveLevel(rmsOf(c, c.size))
+                }
+            } finally { playingUntil = 0L; runCatching { t.stop() }; t.release() }
         }
     }
 
@@ -1361,7 +1368,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     results += Triple(id, name, Res(false, "Ignored: wake-word mode is on and the user did not say \"Vani\" first. Do nothing and say nothing.", name)); ran += name to args
                     continue
                 }
-                val r = exec(name, args)
+                val r = chainDone(name, args) ?: exec(name, args)
                 if (name != "read_screen" && name != "ai_step") actionCount++
                 addEntry("action", "${r.desc} · ${r.note}", r.ok)
                 app.overlay.updateLive((if (r.ok) "✓ " else "✕ ") + r.desc)
@@ -1392,11 +1399,14 @@ When you finish a task, say so in one short sentence. If the user says stop or g
     internal fun addSpeech(kind: String, t: String) {
         if (kind != lastKind) flushSpeech()
         lastKind = kind; buf.append(t)
-        if (kind == "you" && !localMode && !fastDone) {
+        if (kind == "you" && chain) chainFeed(t)
+        if (kind == "you" && !localMode && !chain && !fastDone) {
             // Gemini's transcript is accurate: once it has stopped growing for a moment and is plainly "open <app>" or a phone control
             // (volume, flashlight, home...), run it now instead of waiting for the model to answer.
             fastJob?.cancel()
-            fastJob = scope.launch { delay(EARLY_FIRST_WAIT_MS); tryFastOpen(buf.toString()) }
+            fastJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                if (!tryInstant(buf.toString())) { delay(EARLY_FIRST_WAIT_MS); tryFastOpen(buf.toString()) }
+            }
         }
         app.overlay.setLiveMode(if (kind == "you") OverlayManager.ORB_LISTENING else OverlayManager.ORB_SPEAKING)
         app.overlay.updateLive((if (kind == "you") "You: " else "Vani: ") + buf.toString().trim().takeLast(110))
@@ -1410,6 +1420,124 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         app.overlay.setLiveMode(if (kind == "you") OverlayManager.ORB_LISTENING else OverlayManager.ORB_SPEAKING)
         app.overlay.updateLive((if (kind == "you") "You: " else "Vani: ") + full.trim().takeLast(110))
         publish(LiveEntry(System.currentTimeMillis(), kind, full.trim()))
+        if (kind == "you" && localMode && micOn.value && !fastDone) {
+            fastJob?.cancel()
+            fastJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { tryInstant(full) }
+        }
+    }
+
+    @Volatile private var chain = false
+    private val chainBuf = StringBuilder()
+    @Volatile private var chainAt = 0L
+    private val chainRan = ArrayList<Triple<String, String, Long>>()
+    private val chainLock = Mutex()
+
+    private fun chainFeed(t: String) {
+        val now = System.currentTimeMillis()
+        if (now - chainAt > 2_500L) chainBuf.setLength(0)
+        chainAt = now
+        chainBuf.append(t)
+        if (app.latestPrefs.vaniFirst && !addressed(userNow())) return
+        scope.launch {
+            chainLock.withLock {
+                val apps = app.repo.snapshot().first
+                while (active.value) {
+                    val raw = chainBuf.toString()
+                    val words = InstantControls.words(raw)
+                    val (step, used) = InstantControls.next(app, words, apps) ?: break
+                    val rest = words.drop(used).joinToString(" ")
+                    chainBuf.setLength(0); chainBuf.append(rest)
+                    if (rest.isNotEmpty() && raw.endsWith(" ")) chainBuf.append(' ')
+                    chainRun(step)
+                }
+            }
+        }
+    }
+
+    private suspend fun chainRun(step: InstantControls.ChainStep) {
+        when (step) {
+            is InstantControls.ChainStep.Open -> {
+                if (!InstantControls.launch(app, step.app.packageName)) return
+                val now = System.currentTimeMillis()
+                fastOpened = step.app.packageName to now
+                chainRan += Triple("launch_app", step.app.label.lowercase().replace(" ", ""), now)
+                app.overlay.updateLive("✓ " + step.app.label)
+                scope.launch(Dispatchers.IO) { runCatching { app.repo.log("Instant: open ${step.app.label}", true, "Continuous mode") } }
+            }
+            is InstantControls.ChainStep.Search -> chainTool("web_search", buildJsonObject { put("query", step.query) })
+            is InstantControls.ChainStep.Ctl -> chainTool(step.control.tool, buildJsonObject { step.control.args.forEach { (k, v) -> put(k, v) } })
+        }
+    }
+
+    private suspend fun chainTool(name: String, args: JsonObject) {
+        val mark = Triple(name, chainKey(name, args), System.currentTimeMillis())
+        chainRan += mark
+        if (runLocalTool(name, args).first) ack() else chainRan.remove(mark)
+    }
+
+    private fun chainKey(name: String, a: JsonObject): String {
+        fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().lowercase().replace(" ", "")
+        return when (name) {
+            "system_action" -> s("key")
+            "global_action" -> s("action").replace("_", "")
+            "launch_app" -> s("appName")
+            "web_search" -> s("query")
+            "scroll" -> s("direction")
+            "clipboard" -> s("action")
+            "press_key" -> s("key")
+            "pinch" -> s("zoom")
+            "open_settings" -> s("page")
+            "speaker" -> s("on")
+            else -> a.toString()
+        }
+    }
+
+    /** Gemini asks for something the phone already ran from the transcript: answer it without running it twice. */
+    private fun chainDone(name: String, a: JsonObject): Res? {
+        if (!chain) return null
+        val now = System.currentTimeMillis()
+        chainRan.removeAll { now - it.third > 15_000L }
+        val key = chainKey(name, a)
+        val i = chainRan.indexOfFirst { it.first == name && it.second == key }
+        if (i < 0) return null
+        chainRan.removeAt(i)
+        return Res(true, "VERIFIED: the phone already did this while the user was speaking. Do not repeat it.", name)
+    }
+
+    @Volatile private var instantKey = ""
+    @Volatile private var instantAt = 0L
+
+    /** True when this sentence already ran from the transcript, so the local engine must not run it a second time. */
+    internal fun instantTook(t: String): Boolean =
+        instantKey.isNotEmpty() && System.currentTimeMillis() - instantAt < 4_000L && InstantControls.core(t) == instantKey
+
+    private suspend fun tryInstant(text: String): Boolean {
+        if (!active.value || fastDone || text.isBlank()) return false
+        val said = if (app.latestPrefs.vaniFirst) (VaniGate.strip(text) ?: return false) else text
+        val hit = InstantControls.find(app, said, app.repo.snapshot().first, longOk = !localMode) ?: return false
+        if (hit.waitMs > 0) delay(hit.waitMs)
+        if (!active.value || fastDone) return false
+        when (hit) {
+            is InstantControls.Hit.Open -> {
+                if (!InstantControls.launch(app, hit.app.packageName)) return false
+                fastDone = true
+                instantKey = InstantControls.core(said); instantAt = System.currentTimeMillis()
+                fastOpened = hit.app.packageName to System.currentTimeMillis()
+                app.overlay.updateLive("✓ " + hit.app.label)
+                scope.launch(Dispatchers.IO) { runCatching { app.repo.log("Instant: open ${hit.app.label}", true, "From transcript") } }
+                if (localMode) ack()
+            }
+            is InstantControls.Hit.Ctl -> {
+                fastDone = true
+                instantKey = InstantControls.core(said); instantAt = System.currentTimeMillis()
+                if (!localMode) { suppressUntil = System.currentTimeMillis() + SUPPRESS_MS; clearPlayback() }
+                scope.launch {
+                    val args = buildJsonObject { hit.control.args.forEach { (k, v) -> put(k, v) } }
+                    if (runLocalTool(hit.control.tool, args).first) ack()
+                }
+            }
+        }
+        return true
     }
 
     private suspend fun tryFastOpen(text: String) {

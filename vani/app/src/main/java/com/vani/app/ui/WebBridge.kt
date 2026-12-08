@@ -269,6 +269,8 @@ class WebBridge(private val a: MainActivity) {
             put("prefs", prefsJson(app.settings.prefs.first())); put("data", dataJson()); put("perms", permsJson())
         }
         "data" -> dataJson()
+        "instantGet" -> com.vani.app.assistant.InstantControls.json(app)
+        "instantSet" -> { com.vani.app.assistant.InstantControls.save(app, q); com.vani.app.assistant.InstantControls.json(app) }
         "prefs" -> prefsJson(app.settings.prefs.first())
         "perms" -> permsJson()
         "requestPerm" -> { requestPerm(q.str("id")); JsonNull }
