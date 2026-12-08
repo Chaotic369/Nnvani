@@ -231,7 +231,7 @@ object InstantControls {
     /** Only a whole short utterance matches, so long commands ("message mom on whatsapp") fall through to the normal path. */
     fun find(ctx: Context, said: String, apps: List<AppDef>, longOk: Boolean = false, actions: List<ActionDef> = emptyList()): Hit? {
         val (openApps, rules) = load(ctx)
-        val c = core(said)
+        val c = core(Phonetics.fixWords(said))
         if (c.isEmpty()) return null
         val shortcuts = actions.filter { a -> a.steps.size == 1 && a.steps[0].value?.startsWith(AppShortcuts.PREFIX) == true }
         shortcuts.firstOrNull { a -> (a.phrases + a.name).any { core(it) == c } }?.let { hit ->

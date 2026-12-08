@@ -399,6 +399,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                         liveModel = app.settings.liveModelNow()
             val prefsNow = app.settings.prefsNow(); voiceOut = prefsNow.voiceOutput; policy = sendingPolicy(prefsNow.askBeforeSend); wakeRule = if (prefsNow.vaniFirst) VaniGate.WAKE_RULE else ""
             launch(Dispatchers.IO) { app.repo.warm() }
+            launch(Dispatchers.IO) { runCatching { SystemControl.warmTorch(app) } }
             catalog = runCatching { skills.catalog() }.getOrDefault("")
             recent = runCatching { TaskJournal.summary(TaskJournal.load(app)) }.getOrDefault("")
             trace.clear()
@@ -1070,7 +1071,15 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     if (ga in setOf("home", "back", "recents", "notifications", "quick_settings", "split_screen", "all_apps", "power_dialog", "dismiss_shade")) mustChange { act(Step(StepType.GLOBAL, value = s("action"), retries = 0)) }
                     else act(Step(StepType.GLOBAL, value = s("action"), retries = 0))
                 }
-                "system_action" -> { desc = "Setting: ${s("key")}=${s("value")}"; act(Step(StepType.SYSTEM, value = s("key") + "=" + s("value"), retries = 0)) }
+                "system_action" -> {
+                    desc = "Setting: ${s("key")}=${s("value")}"
+                    val sk = s("key").trim().lowercase()
+                    if (sk == "flashlight" || sk == "torch" || sk == "volume" || sk == "mute" || sk == "ringer" || sk == "brightness" || sk == "battery" || sk == "time" || sk == "date") {
+                        val direct = SystemControl.run(svc, drv, sk, s("value"))
+                        trace.add(Step(StepType.SYSTEM, value = s("key") + "=" + s("value"), retries = 0), null)
+                        direct
+                    } else act(Step(StepType.SYSTEM, value = s("key") + "=" + s("value"), retries = 0))
+                }
                 "open_settings" -> { desc = "Open settings: ${s("page")}"; act(Step(StepType.SYSTEM, value = "open_settings=" + s("page"), retries = 0)) }
                 "device_state" -> { desc = "Device state"; drv.deviceInfo() }
                 "call" -> {

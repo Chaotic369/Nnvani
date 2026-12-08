@@ -215,7 +215,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                                 // a slow model is asked less often, so the microphone queue never falls behind
                                 nextPartial = clip.size + maxOf(4, ((System.currentTimeMillis() - t0) / 16L).toInt())
                                 val key = InstantControls.core(partial)
-                                if (key.isNotEmpty() && key == lastPartial && partialReady(partial)) {
+                                if (key.isNotEmpty() && partialReady(partial)) {
                                     val ran = withContext(Dispatchers.Main) {
                                         live.speechReplace("you", partial)
                                         val took = live.instantTook(partial)
@@ -553,7 +553,6 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
     }
 
     private suspend fun turn(userText: String) {
-        system = live.systemText(EXTRA)   // picks up control names, remembered rules, and edited tasks since the session started
         app.overlay.setLiveMode(OverlayManager.ORB_WORKING); app.overlay.updateLive("Thinking…")
         val snap = app.repo.snapshot()
         val intent = when (val ins = InstantControls.find(app, userText, snap.first, actions = snap.second)) {
@@ -570,6 +569,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
             if (runSaved(intent)) return
             skillFailed = true   // a saved action stopped half way: the model carries on from the current screen
         }
+        system = live.systemText(EXTRA)   // built only when the model is really needed: picks up control names, remembered rules and edited tasks
         val mark = history.size
         // The screen is read BEFORE the model is asked only when the request points at it ("this", "here", tap, scroll) or a replay just failed;
         // "what's the weather" skips the read. The model gets the screen with every tool result and can call read_screen itself.

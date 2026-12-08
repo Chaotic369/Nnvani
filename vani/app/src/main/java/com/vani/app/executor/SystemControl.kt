@@ -31,6 +31,14 @@ import kotlinx.coroutines.delay
  */
 object SystemControl {
     @Volatile private var torchOn = false
+    @Volatile private var torchId: String? = null
+    fun warmTorch(ctx: Context) {
+        if (torchId != null) return
+        runCatching {
+            val cm = ctx.getSystemService(CameraManager::class.java)
+            torchId = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+        }
+    }
     private val blockedKeys = setOf("enabled_accessibility_services", "accessibility_enabled", "device_provisioned", "user_setup_complete")
 
     private fun start(ctx: Context, i: Intent): Boolean = try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (e: Exception) { false }
@@ -157,7 +165,7 @@ object SystemControl {
             }
             "flashlight", "torch" -> {
                 val cm = ctx.getSystemService(CameraManager::class.java)
-                val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: throw StepFailure("This phone has no flashlight")
+                val id = torchId ?: (cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: throw StepFailure("This phone has no flashlight")).also { torchId = it }
                 val want = when (v.lowercase()) { "on", "true" -> true; "off", "false" -> false; else -> !torchOn }
                 cm.setTorchMode(id, want); torchOn = want; "Flashlight ${if (want) "on" else "off"}"
             }
