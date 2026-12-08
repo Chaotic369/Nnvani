@@ -1416,6 +1416,27 @@ html body #acts .ich b,html body #acts .ahead b,html body #acts .card b,html bod
 html body #acts .ich>.sp{color:#a5a5a5!important}
 html body #acts .dl small{color:#a0a0a0!important}
 `;document.head.appendChild(s)})();
+(function(){const s=document.createElement('style');s.textContent=`
+#acts#acts#acts *,#acts#acts#acts *::before,#sheet#sheet#sheet *{border-radius:0!important}
+#acts#acts#acts :is(.card,.pi,.icn,.icr,#actTabs),#acts#acts#acts #insL::before,#sheet#sheet#sheet :is(.sh,.card,.stepc,.pi){clip-path:polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px))}
+#acts#acts#acts :is(.chip,.btn,.f,#aq),#sheet#sheet#sheet :is(.chip,.btn,.f){clip-path:polygon(0 4px,2px 4px,2px 2px,4px 2px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 2px,calc(100% - 2px) 2px,calc(100% - 2px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 2px) calc(100% - 4px),calc(100% - 2px) calc(100% - 2px),calc(100% - 4px) calc(100% - 2px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 2px),2px calc(100% - 2px),2px calc(100% - 4px),0 calc(100% - 4px))}
+`;document.head.appendChild(s)})();
+(function(){const s=document.createElement('style');s.textContent=`
+#ph{--px6:polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px));--px4:polygon(0 4px,2px 4px,2px 2px,4px 2px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 2px,calc(100% - 2px) 2px,calc(100% - 2px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 2px) calc(100% - 4px),calc(100% - 2px) calc(100% - 2px),calc(100% - 4px) calc(100% - 2px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 2px),2px calc(100% - 2px),2px calc(100% - 4px),0 calc(100% - 4px))}
+#ph#ph#ph#ph *:not(#orb),#ph#ph#ph#ph *::before,#ph#ph#ph#ph *::after{border-radius:0!important}
+#ph#ph#ph#ph :is(#home,#chat,#set) :is(.card,.m,.propc,.workbar,.inp,.ddl),#ph#ph#ph#ph :is(.np,#toast,.sheet .sh){clip-path:var(--px6)}
+#ph#ph#ph#ph :is(#home,#chat,#set) :is(.chip,.btn,.f,.dd,.ddo,.pm,.sw,.inp button),#ph#ph#ph#ph .npa{clip-path:var(--px4)}
+#ph#ph#ph#ph :is(#npp,#npp2){border-radius:0!important;clip-path:var(--px4)}
+#ph#ph#ph#ph .nsk::before,#ph#ph#ph#ph .nsk i,#ph#ph#ph#ph .nsk b{border-radius:0!important}
+#ph#ph#ph#ph .nsk::before,#ph#ph#ph#ph .nsk i{top:7px;height:6px;clip-path:polygon(0 2px,2px 2px,2px 0,calc(100% - 2px) 0,calc(100% - 2px) 2px,100% 2px,100% calc(100% - 2px),calc(100% - 2px) calc(100% - 2px),calc(100% - 2px) 100%,2px 100%,2px calc(100% - 2px),0 calc(100% - 2px))}
+#ph#ph#ph#ph .nsk b{top:3px;width:14px;height:14px;margin-left:-7px;clip-path:var(--px4)}
+#ph#ph#ph#ph #chat .inp button{opacity:1!important;background:var(--ac)!important}
+#ph#ph#ph#ph #chat .inp button :is(svg,i){color:#fff!important;stroke:#fff!important}
+#ph#ph#ph#ph #chat>.chips .chip{opacity:1!important;background:#34343f!important;color:#fff!important}
+#ph#ph#ph#ph #chat .inp{background:#23232b!important}
+#ph#ph#ph#ph .sw::after,#ph#ph#ph#ph .accpt,#ph#ph#ph#ph .accpt::after{clip-path:var(--px4)}
+#ph#ph#ph#ph .sw::after,#ph#ph#ph#ph .accpt,#ph#ph#ph#ph .accpt::after{clip-path:var(--px4)}
+`;document.head.appendChild(s)})();
 function insWords(c){return String(c.say||'').split(',').map(s=>s.trim()).filter(Boolean)}
 function insAppOk(c){const r=String(c.run||'').toLowerCase().trim();return r.startsWith('open ')&&S.apps.some(a=>a.label.toLowerCase().replace(/\s+/g,'')===r.slice(5).replace(/\s+/g,''))}
 function insRow(c,i){
@@ -1665,15 +1686,16 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
     '.npb svg.i{width:18px;height:18px;color:#fff}',
     '.npb #npp{width:38px;height:38px;background:#fff;opacity:1;margin:0 2px}',
     '.npb #npp svg.i{width:16px;height:16px;color:#0b0b0d}',
-    '.npx{display:none;flex-direction:column;gap:6px;padding:14px 8px 6px 8px;position:relative}',
-    '.np.open .npx{display:flex}',
+    '.npx{display:flex;flex-direction:column;gap:6px;padding:0 8px;position:relative;max-height:0;opacity:0;overflow:hidden;visibility:hidden;transition:max-height .45s cubic-bezier(.2,.8,.2,1),padding .45s cubic-bezier(.2,.8,.2,1),opacity .25s ease,visibility 0s linear .45s}',
+    '.np.open .npx{max-height:200px;padding:14px 8px 6px 8px;opacity:1;visibility:visible;transition:max-height .45s cubic-bezier(.2,.8,.2,1),padding .45s cubic-bezier(.2,.8,.2,1),opacity .35s ease .08s,visibility 0s}',
     '.nsk{position:relative;height:20px;touch-action:none;cursor:pointer}',
     '.nsk::before{content:"";position:absolute;left:0;right:0;top:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.2)}',
     '.nsk i{position:absolute;left:0;top:8px;height:4px;width:0;border-radius:2px;background:#fff}',
     '.nsk b{position:absolute;left:0;top:4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}',
     '.npts{display:flex;justify-content:space-between;font-size:11px;line-height:14px;color:rgba(235,235,245,.5);font-variant-numeric:tabular-nums}',
     '.npr{display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;justify-items:center;gap:14px;padding:10px 0 2px}',
-    '.np.open .nph .npb{display:none!important}',
+    '.nph .npb{max-width:130px;overflow:hidden;transition:max-width .45s cubic-bezier(.2,.8,.2,1),opacity .25s ease,visibility 0s}',
+    '.np.open .nph .npb{max-width:0;opacity:0;visibility:hidden;pointer-events:none;transition:max-width .45s cubic-bezier(.2,.8,.2,1),opacity .2s ease,visibility 0s linear .45s}',
     '.npr #npl{justify-self:start;margin-left:2px}',
     '.npr .npk{width:46px;height:46px;opacity:.95}',
     '.npr .npk svg.i{width:24px;height:24px;color:#fff}',
@@ -1684,10 +1706,9 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
     '.npr button.on{opacity:1}',
     '.npr svg.i{width:18px;height:18px;color:#fff}',
     '.npr button.on svg.i{color:var(--ac)}',
-    '.npc{font-size:13px;line-height:18px;text-align:center;color:rgba(235,235,245,.7);padding-top:2px}',
-    '.npc:empty{display:none}',
     '.np{transition:margin-top .6s cubic-bezier(.2,.8,.2,1)}',
-    '.np.capon{margin-top:18px}',
+    '.np.capon{margin-top:34px}',
+    '@media(prefers-reduced-motion:reduce){.np,.npx,.nph .npb{transition:none!important}}',
     '#orb{transition:transform 2.2s cubic-bezier(.45,0,.25,1),filter 2.2s ease!important}',
     '#orb:active{transform:none!important}',
     '#orb.sq{transition:transform 1.6s cubic-bezier(.45,0,.25,1),filter 1.6s ease!important;transform:scale(.9)!important;filter:drop-shadow(0 0 2px var(--ac))!important}',
@@ -1710,7 +1731,7 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
   const np=document.createElement('div');np.className='np';np.hidden=true;
   np.innerHTML='<div class="nph" data-a="mOpen"><div class="npa" id="npa"></div><div class="npm"><div class="npn" id="npn"></div><div class="nps" id="nps"></div></div>'
     +'<div class="npb" id="npb"><button data-a="mPrev" aria-label="Previous">'+ic('prev')+'</button><button data-a="mPlay" id="npp" aria-label="Play or pause"></button><button data-a="mNext" aria-label="Next">'+ic('next')+'</button></div></div>'
-    +'<div class="npx"><div class="nsk" id="nsk"><i id="nskf"></i><b id="nskt"></b></div><div class="npts"><span id="ntc">0:00</span><span id="ntd">0:00</span></div><div class="npr"><button data-a="mLoop" id="npl" aria-label="Repeat">'+ic('loop')+'</button><button class="npk" data-a="mPrev" aria-label="Previous">'+ic('prev')+'</button><button data-a="mPlay" id="npp2" aria-label="Play or pause"></button><button class="npk" data-a="mNext" aria-label="Next">'+ic('next')+'</button><button class="npxb" data-a="mClose" aria-label="Remove music card">'+ic('x')+'</button></div><div class="npc" id="npt"></div></div>';
+    +'<div class="npx"><div class="nsk" id="nsk"><i id="nskf"></i><b id="nskt"></b></div><div class="npts"><span id="ntc">0:00</span><span id="ntd">0:00</span></div><div class="npr"><button data-a="mLoop" id="npl" aria-label="Repeat">'+ic('loop')+'</button><button class="npk" data-a="mPrev" aria-label="Previous">'+ic('prev')+'</button><button data-a="mPlay" id="npp2" aria-label="Play or pause"></button><button class="npk" data-a="mNext" aria-label="Next">'+ic('next')+'</button><button class="npxb" data-a="mClose" aria-label="Remove music card">'+ic('x')+'</button></div></div>';
   const dyn=$('dyn');dyn.parentNode.insertBefore(np,dyn);
   let sk=false,skf=0,loopOn=false,lastLoop=0,dis='',curKey='';
   const skb=$('nsk');
@@ -1733,9 +1754,7 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
     {const h=$('htx'),c=!!(h&&!h.hidden&&h.querySelector('.cap:not(.off)'));if(np.classList.contains('capon')!==c)np.classList.toggle('capon',c)}
     const show=!!(media&&(media.playing||(media.title&&!media.basic)));
     if(np.hidden===show)np.hidden=!show;
-    if(!show){nk='';np.classList.remove('open');return}
-    {const tl=(S.lchat||[]).filter(x=>x.kind==='you'||x.kind==='vani'),tx=tl[tl.length-1],tt=$('npt');
-     const v=S.live&&tx?(tx.kind==='you'?'You · ':'Vani · ')+subtitleOf(tx.text):'';if(tt.textContent!==v)tt.textContent=v}
+    if(!show){nk='';return}
     let name,sub,icon,img='',ctl=false,pl=false;
     name=media.title||'Music playing';sub=media.artist||(media.title?'':(media.basic?'Tap to allow media access':'Now playing'));img=media.art||'';icon='music';ctl=!!media.title&&HAS;pl=!!media.playing;
     const k=[spk,name,sub,img.length,ctl,pl].join('|');
@@ -1752,6 +1771,7 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
     if(!HAS){curKey='preview';media=dis===curKey?null:{playing:true,title:'Preview track',artist:'Vani demo',art:'',dur:200000,pos:30000,t0:performance.now()};upd();return}
     native('media',{fresh:!art}).then(m=>{
       if(m&&m.basic&&S.live)m=null;
+      if(!m&&media&&S.live&&performance.now()-media.t0<6000)return;
       if(m){if(!m.same)art=m.art||'';m.art=art}else art='';
       curKey=m?[m.app||'',m.title,m.artist].join('|'):'';
       if(m&&dis&&curKey===dis)m=null;else dis='';

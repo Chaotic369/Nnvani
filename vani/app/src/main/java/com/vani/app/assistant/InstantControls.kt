@@ -253,6 +253,11 @@ object InstantControls {
             val bare = c.split(' ').dropWhile { it in OPEN_LEAD }.dropLastWhile { it in OPEN_TAIL }.joinToString(" ")
             val keys = listOf(norm(said), c, bare).map { squash(it) }.filter { it.isNotEmpty() }
             val verb = c.substringBefore(' ') in setOf("open", "launch", "start")
+            val taughtPkg = if (bare.isEmpty()) null else ContactBook.findApp(ctx, bare)
+            if (taughtPkg != null && ctx.packageManager.getLaunchIntentForPackage(taughtPkg) != null) {
+                val longer = (apps + installed(ctx)).any { norm(it.label).startsWith("$bare ") }
+                return Hit.Open(AppDef(taughtPkg, bare), if (longer) LONGER_WAIT_MS else 0L)
+            }
             val savedHit = apps.firstOrNull { squash(norm(it.label)) in keys }
                 ?: (if (longOk && verb) apps.filter { (c.substringAfter(' ') + " ").startsWith(norm(it.label) + " ") }.maxByOrNull { it.label.length } else null)
             if (savedHit != null) {
@@ -318,6 +323,7 @@ object InstantControls {
         if (nr.substringBefore(' ') !in APP_VERBS) return null
         val q = nr.substringAfter(' ', "").split(' ').dropWhile { it in OPEN_LEAD }.dropLastWhile { it in OPEN_TAIL }.joinToString(" ")
         if (q.isEmpty()) return null
+        ContactBook.findApp(ctx, q)?.let { return AppDef(it, q) }
         val all = apps + installed(ctx).filter { i -> apps.none { it.packageName == i.packageName } }
         val k = squash(q)
         all.firstOrNull { squash(norm(it.label)) == k }?.let { return it }
@@ -382,7 +388,8 @@ object InstantControls {
             }
             if (w in VERBS || i == 0) {
                 val from = if (w in VERBS) i + 1 else i
-                val pool = if (w in VERBS) (names + instNames) else names
+                val taught = if (openApps) ContactBook.load(ctx).apps.map { AppDef(it.packageName, it.alias) to squash(norm(it.alias)) } else emptyList()
+                val pool = taught + (if (w in VERBS) (names + instNames) else names)
                 for (n in 3 downTo 1) {
                     if (from + n > words.size) continue
                     val key = words.subList(from, from + n).joinToString("")

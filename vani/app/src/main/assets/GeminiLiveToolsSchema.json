@@ -390,7 +390,7 @@
         },
         "packageName": {
           "type": "STRING",
-          "description": "Optional browser package"
+          "description": "Exact app name or package that must open the link, for example a third-party YouTube app or a browser. Always pass it when the user names an app."
         }
       },
       "required": [

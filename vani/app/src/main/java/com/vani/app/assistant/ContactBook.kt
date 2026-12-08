@@ -156,6 +156,8 @@ object ContactBook {
         sb.append("- call X: use call with name. WhatsApp to X: whatsapp_message or send_media with contact. Telegram to X: telegram_message with contact and optional text. Always pass the saved NAME, never a number: the phone looks the number up itself.\n")
         sb.append("- Forget a person: forget_contact. Forget an app name: forget_app_name. If the user says which country bare 10 digit numbers belong to, call set_country_code. If two saved people match what the user said, ask which one.\n")
         sb.append("- When the user wants a name to always mean one app (two apps share a name): if unsure which, call find_apps, ask which one they mean, then call save_app_name with its packageName. launch_app uses it from then on.\n")
+        sb.append("- When the user says you opened the wrong app or wants a different one for a site (for example another YouTube app), call find_apps, then save_app_name with alias set to the plain site name (youtube, spotify) and that packageName. Links for that site then open in it.\n")
+        sb.append("- A saved app name always beats the official app. When calling open_url for it, pass its packageName. If that app cannot open the link, launch it and search inside it; never switch to another app or the browser.\n")
         if (b.contacts.isNotEmpty()) {
             sb.append("Saved contacts:\n")
             b.contacts.take(80).forEach {

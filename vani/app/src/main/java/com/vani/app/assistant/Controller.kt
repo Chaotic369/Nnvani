@@ -207,7 +207,7 @@ class Controller(private val ctx: Context, private val repo: Repo, private val s
                                     is PlanResult.Invalid -> false
                                 }
                             }
-                            failure = StepExecutor(svc.driver(), aiStepRunner = aiStepRunner, secretProvider = { settings.savedPassword() }).run(steps, inputs) { ev ->
+                            failure = StepExecutor(svc.driver(), aiStepRunner = aiStepRunner, secretProvider = { settings.savedPassword() }).run(com.vani.app.executor.IntentBypass.bind(ctx, steps, null), inputs) { ev ->
                                 when (ev) {
                                     is StepEvent.Started -> mark(ev.index, '>')
                                     is StepEvent.Done -> mark(ev.index, 'v')

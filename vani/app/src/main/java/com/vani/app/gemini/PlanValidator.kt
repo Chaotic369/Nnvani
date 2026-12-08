@@ -47,7 +47,7 @@ object PlanValidator {
                                 StepType.SYSTEM -> { if (p.value.isNullOrBlank() || !p.value.contains('=')) errors += "Step $n: SYSTEM needs value like brightness=50."; Step(type, value = p.value) }
                                 StepType.BACK -> Step(type)
                                 StepType.SUBMIT -> Step(type)
-                                StepType.OPEN_URL -> { if (p.value.isNullOrBlank()) errors += "Step $n: OPEN_URL needs value (the address)."; Step(type, value = p.value) }
+                                StepType.OPEN_URL -> { if (p.value.isNullOrBlank()) errors += "Step $n: OPEN_URL needs value (the address)."; Step(type, value = p.value, appPkg = p.packageName?.takeIf { it in installed }) }
                                 StepType.WEB_SEARCH -> { if (p.value.isNullOrBlank()) errors += "Step $n: WEB_SEARCH needs value (the query)."; Step(type, value = p.value) }
                                 StepType.WAIT -> { if (p.value?.toLongOrNull()?.let { it in 0..60_000 } != true) errors += "Step $n: WAIT needs 0-60000 ms."; Step(type, value = p.value) }
                                 StepType.WAIT_UNTIL -> {

@@ -51,6 +51,8 @@ data class Step(
     val pkgAfter: String? = null,
     /** Learned skills: a short text that was NOT on screen before this step and appeared after it. A replay that does not see it stops here instead of carrying on. */
     val expect: String? = null,
+    /** OPEN_URL / WEB_SEARCH: the exact app that must open it. Null = taught app name for that site, else the phone default. */
+    val appPkg: String? = null,
 )
 
 @Serializable

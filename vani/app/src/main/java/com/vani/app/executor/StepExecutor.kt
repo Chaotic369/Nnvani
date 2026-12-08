@@ -301,10 +301,13 @@ class StepExecutor(
         StepType.OPEN_URL -> {
             val url = step.value?.takeIf { it.isNotBlank() } ?: throw StepFailure("Open URL needs an address")
             val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage(); val evBefore = driver.lastUiEventMs()
-            if (!driver.openUrl(url)) throw StepFailure("No app could open $url")
+            val wanted = step.appPkg?.takeIf { it.isNotBlank() }
+            if (!driver.openUrl(url, wanted)) throw StepFailure(if (wanted != null) "$wanted could not open $url directly. Open that app with launch_app and search inside it; do not use another app." else "No app could open $url")
             val changed = waitFor(minOf(step.timeoutMs, 3000)) {
                 driver.currentPackage() != pkgBefore || driver.root()?.signature() != before || (evBefore > 0L && driver.lastUiEventMs() != evBefore)
             }
+            if (wanted != null && waitFor(3000L) { driver.currentPackage() == wanted } == null)
+                throw StepFailure("The link did not open in $wanted. Do not claim success.", acted = true)
             if (changed != null && step.mode != "nosettle") settleWait()
             val curPkg = (driver.currentPackage() ?: "").lowercase()
             val inBrowser = curPkg.contains("chrome") || curPkg.contains("browser") || curPkg.contains("firefox") || curPkg.contains("brave") || curPkg.contains("edge") || curPkg.contains("opera")
@@ -318,7 +321,7 @@ class StepExecutor(
         StepType.WEB_SEARCH -> {
             val q = step.value?.takeIf { it.isNotBlank() } ?: throw StepFailure("Web search needs a query")
             val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage(); val evBefore = driver.lastUiEventMs()
-            if (!driver.webSearch(q)) throw StepFailure("No browser could run the search")
+            if (!driver.webSearch(q, step.appPkg)) throw StepFailure("No browser could run the search")
             val changed = waitFor(minOf(step.timeoutMs, 3000)) {
                 driver.currentPackage() != pkgBefore || driver.root()?.signature() != before || (evBefore > 0L && driver.lastUiEventMs() != evBefore)
             }

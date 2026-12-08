@@ -202,7 +202,7 @@ class SkillEngine(private val app: VaniApp) {
         val t0 = System.currentTimeMillis()
         var failed = -1; var total = a.steps.size
         val ex = StepExecutor(driver, pollMs = 100, settleStableMs = 250, failOnNoEffect = false, secretProvider = { app.settings.savedPassword() })
-        val err = ex.run(a.steps, inputs) { e ->
+        val err = ex.run(com.vani.app.executor.IntentBypass.bind(app, a.steps, a.packageName), inputs) { e ->
             when (e) {
                 is StepEvent.Started -> onStep("▶ ${a.name} ${e.index + 1}/$total")
                 is StepEvent.Failed -> failed = e.index

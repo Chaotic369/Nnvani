@@ -17,6 +17,8 @@ import android.net.Uri
 import android.os.Build
 import android.view.Display
 import com.vani.app.VaniApp
+import com.vani.app.data.Step
+import com.vani.app.data.StepType
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -36,16 +38,56 @@ object IntentBypass {
 
     fun openUrl(ctx: Context, url: String, preferredPackage: String? = null): Boolean {
         val target = normalize(url)
+        val asked = preferredPackage?.takeIf { it.isNotBlank() }
+        val pkg = asked ?: taughtAppFor(ctx, target)
         return try {
             val i = Intent(Intent.ACTION_VIEW, Uri.parse(target)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (!preferredPackage.isNullOrBlank()) i.setPackage(preferredPackage)
+            if (pkg != null) i.setPackage(pkg)
             ctx.startActivity(i)
             true
         } catch (e: ActivityNotFoundException) {
-            // preferred browser missing: retry with the system default
-            if (!preferredPackage.isNullOrBlank()) openUrl(ctx, target, null) else false
+            // Retry with the system default only when the wanted app is not installed. An installed app that cannot open
+            // the link must not be silently replaced by another one.
+            if (asked != null && ctx.packageManager.getLaunchIntentForPackage(asked) == null) openUrl(ctx, target, null) else false
         } catch (e: Exception) { false }
     }
+
+    /** The app the user taught for this site: "youtube" for YouTube links, "spotify" for Spotify links, and so on. */
+    private fun taughtAppFor(ctx: Context, url: String): String? {
+        val host = Uri.parse(url).host?.lowercase() ?: return null
+        val names = when {
+            host == "music.youtube.com" -> listOf("youtube music", "yt music")
+            host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com") -> listOf("youtube", "yt")
+            else -> {
+                val p = host.split('.')
+                val i = if (p.size >= 3 && p[p.size - 2] in setOf("co", "com")) p.size - 3 else p.size - 2
+                listOfNotNull(p.getOrNull(i)?.takeIf { it != "google" })
+            }
+        }
+        return names.firstNotNullOfOrNull { com.vani.app.assistant.ContactBook.findApp(ctx, it) }
+            ?.takeIf { ctx.packageManager.getLaunchIntentForPackage(it) != null }
+    }
+
+    /** A link that follows "open app X" (or belongs to an action of app X) is opened in X when X can handle it. */
+    fun bind(ctx: Context, steps: List<Step>, owner: String?): List<Step> {
+        var cur = owner
+        return steps.map { s ->
+            if (s.type == StepType.LAUNCH) {
+                cur = s.value
+                s
+            } else if (s.type == StepType.OPEN_URL && s.appPkg.isNullOrBlank()) {
+                val p = cur
+                val u = s.value
+                if (p != null && u != null && !isBrowser(p) && canOpen(ctx, u, p)) s.copy(appPkg = p) else s
+            } else s
+        }
+    }
+
+    private fun isBrowser(p: String) = listOf("chrome", "browser", "firefox", "brave", "emmx", "opera").any { p.contains(it, true) }
+
+    private fun canOpen(ctx: Context, url: String, pkg: String): Boolean = runCatching {
+        ctx.packageManager.resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalize(url))).setPackage(pkg), 0) != null
+    }.getOrDefault(false)
 
     /** Web search in the user's default browser (plain https URL, no Google app or Google API). */
     fun searchWeb(ctx: Context, query: String, preferredPackage: String? = null): Boolean {

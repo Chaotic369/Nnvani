@@ -1039,10 +1039,12 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 "open_url" -> {
                     val url = s("url").trim(); desc = "Open $url"
                     val key = navKeyOfUrl(url)
-                    if (key == lastNavKey && System.currentTimeMillis() - lastNavAt < 25_000L && isBrowserPkg(drv.currentPackage())) {
+                    val want = s("packageName").trim()
+                    val wantPkg = if (want.isEmpty()) null else resolvePackage(want) ?: throw StepFailure("No installed app matches \"$want\". Call find_apps.")
+                    if (wantPkg == null && key == lastNavKey && System.currentTimeMillis() - lastNavAt < 25_000L && isBrowserPkg(drv.currentPackage())) {
                         "VERIFIED: this page is already open in the browser. Do NOT open or search it again; inspect the attached screen/screenshot and continue."
                     } else {
-                        val r = act(Step(StepType.OPEN_URL, value = url, retries = 0))
+                        val r = act(Step(StepType.OPEN_URL, value = url, retries = 0, appPkg = wantPkg))
                         if (!r.contains("NOT confirmed")) { lastNavKey = key; lastNavAt = System.currentTimeMillis() }
                         r
                     }
