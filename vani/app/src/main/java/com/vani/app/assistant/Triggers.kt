@@ -772,6 +772,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             else -> null
         }
         val label = (text ?: desc)?.trim()?.lowercase()
+        if (step.type == StepType.SET_TEXT && step.target == null && !f.idUnique && desc == null) return step
         return step.copy(target = Target(
             viewId = if (f.idUnique) n?.viewId else null, text = text, contentDesc = desc,
             relX = m.x.toFloat() / f.w, relY = m.y.toFloat() / f.h,
@@ -848,7 +849,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         suspend fun act(step: Step, label: String = ""): String {
             payGuard(drv, step, label)
             resolved = null; facts = null
-            val checkable = step.type == StepType.TAP || step.type == StepType.LONG_PRESS || step.type == StepType.SUBMIT
+            val checkable = step.type == StepType.TAP || step.type == StepType.LONG_PRESS
             val size = drv.screenSize()
             val beforeTexts = if (checkable) Expect.texts(drv.root(), size) else emptySet()
             val note = ex.runStep(step)
@@ -856,8 +857,8 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 val pk = drv.currentPackage()
                 val steady = pk != null && pk != "android" && !pk.contains("systemui") && !pk.contains("permissioncontroller")
                 val learnedStep = learned(step, resolved, facts)
-                // what this step made appear: a replay that does not see it stops instead of carrying on
-                val exp = if (checkable && steady) Expect.pick(beforeTexts, drv.root(), size) else null
+                // what this step made appear: skip on browsers/WebViews/loading screens where content is dynamic
+                val exp = if (checkable && steady && !isBrowserPkg(pk) && !ScreenIndex.hasWebView && !ScreenIndex.hasLoader) Expect.pick(beforeTexts, drv.root(), size) else null
                 val withExpect = if (exp != null) learnedStep.copy(expect = exp) else learnedStep
                 trace.add(if (steady && (withExpect.type == StepType.TAP || withExpect.type == StepType.SUBMIT)) withExpect.copy(pkgAfter = pk) else withExpect, pk)
             }

@@ -132,7 +132,7 @@ data class Match(val node: UiNode?, val x: Int, val y: Int, val how: String)
 
 object NodeFinder {
     /** viewId -> exact text/desc -> partial text/desc -> relative position, always preferring visible on-screen interactive nodes. */
-    fun find(root: UiNode, t: Target, screen: Pair<Int, Int>): Match? {
+    fun find(root: UiNode, t: Target, screen: Pair<Int, Int>, allowPosition: Boolean = true): Match? {
         val (w, h) = screen
         val all = root.walk().toList()
         fun onScreen(n: UiNode) = n.visible && n.bounds.r > n.bounds.l && n.bounds.b > n.bounds.t && n.bounds.r > 0 && n.bounds.l < w && n.bounds.b > 0 && n.bounds.t < h
@@ -179,7 +179,7 @@ object NodeFinder {
             (choose(all.filter { it.contentDesc?.startsWith(desc, true) == true }, false) ?: choose(all.filter { it.contentDesc?.contains(desc, true) == true }, false))
                 ?.let { return toMatch(it, "description") }
         }
-        if (t.relX != null && t.relY != null) {
+        if (allowPosition && t.relX != null && t.relY != null) {
             val x = (t.relX * w).toInt().coerceIn(1, (w - 2).coerceAtLeast(1))
             val y = (t.relY * h).toInt().coerceIn(1, (h - 2).coerceAtLeast(1))
             val under = all.filter { it.visible && it.bounds.l <= x && x <= it.bounds.r && it.bounds.t <= y && y <= it.bounds.b }

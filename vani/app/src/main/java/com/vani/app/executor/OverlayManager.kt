@@ -329,17 +329,19 @@ class OverlayManager(private val ctx: Context) {
         }
 
         /** Makes Vani's overlays non-touchable while an accessibility gesture runs so taps/drags land underneath the orb/caption too. */
-        fun setGesturePassThrough(pass: Boolean) {
+        fun setGesturePassThrough(pass: Boolean): Boolean {
             val active = if (pass) passCount.incrementAndGet() > 0 else passCount.updateAndGet { maxOf(0, it - 1) } > 0
+            var changed = false
             runOnMainSync {
                 listOfNotNull(liveView, pill, bubble, floatBtn).forEach { v ->
                     val p = v.layoutParams as? WindowManager.LayoutParams ?: return@forEach
                     val had = (p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0
                     if (had == active) return@forEach
                     p.flags = if (active) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-                    runCatching { wm()?.updateViewLayout(v, p) }
+                    if (runCatching { wm()?.updateViewLayout(v, p) }.isSuccess) changed = true
                 }
             }
+            return changed
         }
 
         /** Temporarily hides Vani's own overlays during takeScreenshot() so the vision model sees an unobstructed app screen. */

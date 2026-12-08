@@ -304,7 +304,7 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
                     return gesture(p, moveDur)
                 }
                 val ov = runCatching { VaniApp.get(this@VaniAccessibilityService).overlay }.getOrNull()
-                ov?.setGesturePassThrough(true)
+                if (ov?.setGesturePassThrough(true) == true) delay(45)
                 return try {
                     val sx = pts.first().first; val sy = pts.first().second
                     val ex = pts.last().first; val ey = pts.last().second
@@ -416,10 +416,31 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
         override suspend fun ocrFind(label: String) = ScreenOcr.find(this@VaniAccessibilityService, label)
 
         private suspend fun tapKeyboardAction(): Boolean {
-                    // Only when a keyboard is really on screen; otherwise this blind tap lands on the app's bottom-right (tabs, reload, nav buttons).
-                    if (windows.none { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }) return false
+            // Only when a keyboard is really on screen; otherwise this blind tap lands on the app's bottom-right (tabs, reload, nav buttons).
+            val kbWin = runCatching { windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD } }.getOrNull()
+                ?: return false
+            val kbRoot = runCatching { kbWin.root }.getOrNull()
+            if (kbRoot != null) {
+                val keys = listOf("Search", "Go", "Done", "Enter", "Send", "Next")
+                for (k in keys) {
+                    val hit = runCatching {
+                        kbRoot.findAccessibilityNodeInfosByText(k)?.firstOrNull { n ->
+                            n.isVisibleToUser && (n.text?.toString().equals(k, true) || n.contentDescription?.toString().equals(k, true))
+                        }
+                    }.getOrNull()
+                    if (hit != null) {
+                        val r = Rect(); hit.getBoundsInScreen(r)
+                        if (r.width() > 0 && r.height() > 0 && tapAt(r.centerX(), r.centerY())) return true
+                        if (RealNode(hit, this@VaniAccessibilityService).click()) return true
+                    }
+                }
+            }
+            val kbRect = Rect(); kbWin.getBoundsInScreen(kbRect)
+            if (kbRect.width() > 50 && kbRect.height() > 50) {
+                return tapAt((kbRect.left + kbRect.width() * 0.91f).toInt(), (kbRect.top + kbRect.height() * 0.84f).toInt())
+            }
             val (w, h) = screenSize()
-            return tapAt((w * 0.91f).toInt(), (h * 0.95f).toInt())
+            return tapAt((w * 0.91f).toInt(), (h * 0.92f).toInt())
         }
     }
 
@@ -434,7 +455,7 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
 
         private suspend fun withPassThrough(block: suspend () -> Boolean): Boolean {
             val ov = runCatching { VaniApp.get(this).overlay }.getOrNull()
-            ov?.setGesturePassThrough(true)
+            if (ov?.setGesturePassThrough(true) == true) delay(45)
             return try { block() } finally { ov?.setGesturePassThrough(false) }
         }
 

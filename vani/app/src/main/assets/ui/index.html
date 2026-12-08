@@ -1459,9 +1459,9 @@ function insList(){
 function renderIns(){
   INS.apps=true;
   $('ctlPg').innerHTML=''
+    +'<div class="card icn"><b style="font-size:12px">Add control</b><input class="f" id="insNewName" placeholder="Name (main), e.g. app 1 or action 1"><input class="f" id="insNewRun" placeholder="Runs, e.g. open whatsapp or flashlight on" autocapitalize="off"><input class="f" id="insNewSay" placeholder="Phonetic words, comma separated (optional)" autocapitalize="off"><button class="btn dl" data-a="insAdd"><span>Add control</span><small>Saves name, command and words</small></button></div>'
     +'<div class="icq"><input id="insQ" class="f" type="search" data-in="insQ" placeholder="Search '+INS.list.length+' controls" value="'+esc(INS_Q)+'"></div>'
     +'<div id="insL"></div>'
-    +'<div class="card icn"><b style="font-size:12px">Add control</b><input class="f" id="insNewName" placeholder="Name (main), e.g. app 1 or action 1"><input class="f" id="insNewRun" placeholder="Runs, e.g. open whatsapp or flashlight on" autocapitalize="off"><input class="f" id="insNewSay" placeholder="Phonetic words, comma separated (optional)" autocapitalize="off"><button class="btn dl" data-a="insAdd"><span>Add control</span><small>Saves name, command and words</small></button></div>'
     +'<div class="card icn"><div class="row"><div class="sp"><b style="font-size:12px">Reset controls</b><div class="mut">Restores the default controls and removes your own.</div></div><button class="chip" data-a="insReset">'+(INS_RST?'Tap again to confirm':'Reset')+'</button></div></div>';
   insList();
 }
