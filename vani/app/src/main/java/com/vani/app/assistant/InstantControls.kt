@@ -233,6 +233,11 @@ object InstantControls {
         val (openApps, rules) = load(ctx)
         val c = core(said)
         if (c.isEmpty()) return null
+        val shortcuts = actions.filter { a -> a.steps.size == 1 && a.steps[0].value?.startsWith(AppShortcuts.PREFIX) == true }
+        shortcuts.firstOrNull { a -> (a.phrases + a.name).any { core(it) == c } }?.let { hit ->
+            val longer = shortcuts.any { o -> o.id != hit.id && (o.phrases + o.name).any { core(it).startsWith("$c ") } }
+            return Hit.Action(hit, if (longer) LONGER_WAIT_MS else 0L)
+        }
         val phrases = rules.filter { it.on }.flatMap { r -> (r.say.split(',') + r.name).map { core(it) to r.run } }.filter { it.first.isNotEmpty() }
         val ck = Phonetics.key(c)
         val found = phrases.firstOrNull { it.first == c }

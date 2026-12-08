@@ -205,13 +205,19 @@ class StepExecutor(
         ): String = when (step.type) {
             StepType.LAUNCH -> {
                 val pkg = step.value ?: throw StepFailure("No package given")
-                if (!driver.launch(pkg)) throw StepFailure("Could not launch $pkg (not installed or has no launcher activity)")
-                val first = minOf(step.timeoutMs, 2500L)
-                val up = waitFor(first) { driver.currentPackage() == pkg } != null ||
-                    (driver.launchAlt(pkg) && waitFor(maxOf(step.timeoutMs - first, 3000L)) { driver.currentPackage() == pkg } != null)
-                if (!up) throw StepFailure("$pkg did not come to the foreground (tried two ways). Tell the user it did not open; do not claim success.")
-                if (step.mode != "nosettle") settleWait()   // nosettle: plain "open X" needs no wait for the UI to go still
-                "Opened $pkg"
+                if (pkg.startsWith("shortcut:")) {
+                    if (!driver.launch(pkg)) throw StepFailure("Could not open this app shortcut. Add the shortcut again.")
+                    settleWait()
+                    "Opened shortcut"
+                } else {
+                    if (!driver.launch(pkg)) throw StepFailure("Could not launch $pkg (not installed or has no launcher activity)")
+                    val first = minOf(step.timeoutMs, 2500L)
+                    val up = waitFor(first) { driver.currentPackage() == pkg } != null ||
+                        (driver.launchAlt(pkg) && waitFor(maxOf(step.timeoutMs - first, 3000L)) { driver.currentPackage() == pkg } != null)
+                    if (!up) throw StepFailure("$pkg did not come to the foreground (tried two ways). Tell the user it did not open; do not claim success.")
+                    if (step.mode != "nosettle") settleWait()   // nosettle: plain "open X" needs no wait for the UI to go still
+                    "Opened $pkg"
+                }
             }
             StepType.TAP, StepType.LONG_PRESS, StepType.HOLD -> {
                                         var m = locate(step)

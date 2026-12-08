@@ -30,6 +30,7 @@
         <intent><action android:name="android.speech.RecognitionService"/></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
+        <intent><action android:name="android.intent.action.CREATE_SHORTCUT"/></intent>
         <package android:name="com.android.chrome"/>
         <package android:name="com.brave.browser"/>
     </queries>
@@ -74,6 +75,9 @@
                         <action android:name="com.vani.app.RUN_ACTION"/>
                     </intent-filter>
                 </receiver>
+        <activity android:name=".assistant.ShortcutPickActivity" android:exported="false" android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <!-- SELFPATCH-BEGIN -->
         <activity
             android:name="com.vani.app.selfpatch.DevPatchActivity"

@@ -465,12 +465,12 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", SYSTEM + policy + wakeRule + userMemoryNote() + ContactBook.note(app) + InstantControls.note(app) + (if (catalog.isNotBlank()) "\n\nSaved skills:\n$catalog" else "\n\nSaved skills: none yet.") + (if (recent.isNotBlank()) "\n\nRecent tasks (memory from earlier sessions, newest first):\n$recent" else "")) } } }
             putJsonObject("contextWindowCompression") { putJsonObject("slidingWindow") {} }
             if (fastVad) putJsonObject("realtimeInputConfig") {
-                // Let the user finish the sentence: at least 1.5 s of silence (or the slider value when longer) before the model answers.
+                // The "Silence before action" setting decides when the model answers; 350 ms is the floor so words are not cut apart.
                 putJsonObject("automaticActivityDetection") {
                     put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
                     put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
                     put("prefixPaddingMs", 40)
-                    put("silenceDurationMs", maxOf(1500, (app.latestPrefs.silenceSec * 1000f).toInt()))
+                    put("silenceDurationMs", maxOf(350, (app.latestPrefs.silenceSec * 1000f).toInt()))
                 }
                 // The user can always interrupt, except in "only act when I say Vani" mode.
                 put("activityHandling", if (app.latestPrefs.vaniFirst) "NO_INTERRUPTION" else "START_OF_ACTIVITY_INTERRUPTS")

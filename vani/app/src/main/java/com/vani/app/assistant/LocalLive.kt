@@ -182,6 +182,11 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                 }
                 var wasSpeaking = false
                 var speechUiShown = false
+                val preroll = ArrayDeque<FloatArray>()   // about 0.5 s before speech is detected, so the first word is not clipped
+                val clip = ArrayList<FloatArray>()       // the utterance so far
+                var nextPartial = 12                     // frames (32 ms each) before the next early transcription
+                var lastPartial = ""
+                var firedKey = ""                        // already run from an early transcription of this utterance
                 v.reset()
                 try {
                     for (frame in audioCh) {
@@ -197,10 +202,40 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                             speechUiShown = true
                             live.scope.launch(Dispatchers.Main) { live.speechReplace("you", "Listening…") }
                         }
+                        preroll.addLast(frame)
+                        if (preroll.size > 16) preroll.removeFirst()
+                        if (!speakingNow && v.isSpeechDetected()) {
+                            if (clip.isEmpty()) clip.addAll(preroll) else clip.add(frame)
+                            // Short utterances only (up to about 3 s): that is what instant tasks and shortcuts are.
+                            if (firedKey.isEmpty() && clip.size >= nextPartial && clip.size <= 94 && !segmenter.holding() && !app.latestPrefs.vaniFirst) {
+                                val audio = FloatArray(clip.size * win)
+                                clip.forEachIndexed { i, f -> f.copyInto(audio, i * win) }
+                                val t0 = System.currentTimeMillis()
+                                val partial = forMatch(pretty(decodeOffline(r, audio)))
+                                // a slow model is asked less often, so the microphone queue never falls behind
+                                nextPartial = clip.size + maxOf(4, ((System.currentTimeMillis() - t0) / 16L).toInt())
+                                val key = InstantControls.core(partial)
+                                if (key.isNotEmpty() && key == lastPartial && partialReady(partial)) {
+                                    val ran = withContext(Dispatchers.Main) {
+                                        live.speechReplace("you", partial)
+                                        val took = live.instantTook(partial)
+                                        if (took) live.flushSpeech() else live.resetFast()
+                                        took
+                                    }
+                                    if (ran) firedKey = key
+                                }
+                                lastPartial = key
+                            }
+                        } else if (v.empty()) {
+                            clip.clear(); nextPartial = 12; lastPartial = ""
+                            if (!v.isSpeechDetected()) firedKey = ""
+                        }
                         while (!v.empty()) {
                             val samples = v.front().samples
                             v.pop()
                             speechUiShown = false
+                            val done = firedKey
+                            firedKey = ""; clip.clear(); preroll.clear(); nextPartial = 12; lastPartial = ""
                             if (samples.size < 3200) continue   // ignore tiny clicks/pops (< 200 ms)
                             if (speakingNow) {
                                 if (samples.size > rate * 5 / 2) continue   // only short barge-in commands (< 2.5 s) while Vani speaks
@@ -217,6 +252,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                                 live.scope.launch(Dispatchers.Main) { live.speechReplace("you", "") }
                                 continue
                             }
+                            if (done.isNotEmpty() && InstantControls.core(forMatch(t)) == done) continue   // already run while it was being said
                             onSegment(samples, t, app.repo.matcher())
                         }
                     }
@@ -230,6 +266,17 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                 }
             }
         }
+
+    /** Safe to run before the sentence has ended: an exact app or shortcut name, or a complete control of two words or more. */
+    private fun partialReady(text: String): Boolean {
+        val hit = InstantControls.find(app, text, app.repo.appsNow(), actions = app.repo.actionsNow()) ?: return false
+        if (hit.waitMs != 0L) return false
+        return when (hit) {
+            is InstantControls.Hit.Open -> true
+            is InstantControls.Hit.Action -> !hit.action.risky
+            is InstantControls.Hit.Ctl -> text.trim().split(' ').size >= 2 && LocalControls.earlyDelayMs(text, hit.control) == LocalControls.EARLY_FAST_MS
+        }
+    }
 
     /** Words Vani is saying (or just said): used to tell its own voice coming back through the microphone from the user. */
     @Volatile private var spokenTokens: Set<String> = emptySet()
@@ -307,6 +354,13 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
         synchronized(segLock) { text = segmenter.expire(); audio = segAudio.toList(); segAudio.clear() }
         val t = text ?: return
         val match = forMatch(t)
+        // A complete phone control runs from the on-device text: no upload to Gemini first.
+        val control: LocalIntent.Control? = when (val ins = InstantControls.find(app, match, app.repo.appsNow(), actions = app.repo.actionsNow())) {
+            is InstantControls.Hit.Ctl -> ins.control
+            null -> app.repo.matcherNow()?.match(match) as? LocalIntent.Control
+            else -> null
+        }
+        if (control != null && LocalControls.earlyDelayMs(match, control) != null && fireNow(t, control)) return
         if (transcribeOn && audio.isNotEmpty()) transcribeAndSubmit(floatsToPcm16(audio.fold(FloatArray(0)) { a, b -> a + b }), match)
         else live.scope.launch(Dispatchers.Main) { live.speechReplace("you", t); live.flushSpeech(); submit(match, typed = false) }
     }

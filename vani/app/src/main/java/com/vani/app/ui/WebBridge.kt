@@ -276,6 +276,12 @@ class WebBridge(private val a: MainActivity) {
         "perms" -> permsJson()
         "requestPerm" -> { requestPerm(q.str("id")); JsonNull }
         "openPatch" -> { a.startActivity(Intent(a, com.vani.app.selfpatch.DevPatchActivity::class.java)); JsonNull }
+        "shortcuts" -> withContext(Dispatchers.Default) { com.vani.app.assistant.AppShortcuts.list(app, q.str("p")) }
+        "shortcutAdd" -> {
+            a.startActivity(Intent(a, com.vani.app.assistant.ShortcutPickActivity::class.java)
+                .putExtra("pkg", q.str("p")).putExtra("cls", q.str("cls")).putExtra("uri", q.str("uri")).putExtra("label", q.str("label")))
+            JsonNull
+        }
         "media" -> mediaJson(q.bool("fresh"))
         "mediaCtl" -> { mediaCtl(q.str("c"), q["ms"]?.jsonPrimitive?.longOrNull ?: 0L); JsonNull }
         "mediaDuck" -> { mediaDuck(q.bool("on")); JsonNull }

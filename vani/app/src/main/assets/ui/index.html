@@ -983,7 +983,7 @@ function appCard(ap){
   const p=ap.packageName,acts=S.actions.filter(x=>x.packageName===p),open=S.open.has(p),showCt=CT_APPS.includes(p);
   let body='';
   if(open){
-    body='<div class="abody"><span class="albl">Actions</span><div class="agrid">'
+    body='<div class="abody"><button class="btn" style="width:100%" data-sc="list" data-p="'+esc(p)+'">'+ic('plus')+' App shortcuts (chats, groups, screens)</button><span class="albl">Actions</span><div class="agrid">'
      +acts.map(x=>'<button class="chip" data-a="openAct" data-id="'+x.id+'">'+ic(x.steps.length?'play':'sliders')+'<span>'+esc(x.name)+(x.steps.length?'':'<small>Set up</small>')+'</span></button>').join('')
      +'</div>'+(acts.length?'':'<div class="mut">No actions yet. Messaging, calling and opening apps already work by voice. Add an action only for custom tasks.</div>')
      +(showCt?'<span class="albl">Contacts · “Vani, call mom”</span>'
@@ -994,6 +994,32 @@ function appCard(ap){
   }
   return '<div class="card acard '+(open?'open':'')+'"><button class="ahead" data-a="togApp" data-p="'+esc(p)+'">'+appIcon(p)+'<span class="sp"><b>'+esc(ap.label)+'</b><span class="mono">'+esc(p)+'</span></span><span class="chip cnt">'+acts.length+'</span><span class="chev">'+ic('chev')+'</span></button>'+body+'</div>';
 }
+const sdescBase=sdesc;
+sdesc=s=>s.type==='LAUNCH'&&String(s.value||'').startsWith('shortcut:')?'Open app shortcut':sdescBase(s);
+async function openShortcuts(p){
+  openSheet('<div class="row"><h3 class="sp">App shortcuts</h3><button class="chip" data-a="closeSheet">Close</button></div><div id="sclist" style="display:flex;flex-direction:column;gap:4px"><div class="mut">Loading…</div></div>');
+  try{
+    const l=await native('shortcuts',{p}),box=$('sclist');if(!box)return;
+    box.innerHTML=l.length?l.map(s=>'<button class="pi" data-sc="add" data-p="'+esc(p)+'" data-cls="'+esc(s.cls)+'" data-uri="'+esc(s.uri)+'" data-l="'+esc(s.label)+'">'+ic(s.cls?'plus':'play')+'<span class="sp"><b>'+esc(s.label)+'</b><span class="mut" style="display:block">'+(s.cls?'Choose inside the app, then name it':'Ready-made shortcut')+'</span></span></button>').join(''):'<div class="mut">This app offers no shortcuts to other apps. Use Record instead.</div>';
+  }catch(e){fail(e)}
+}
+function watchShortcut(){
+  clearInterval(watchShortcut.t);
+  const sig=l=>JSON.stringify((l||[]).map(a=>[a.id,a.name,a.steps]));
+  const old=sig(S.actions);let k=0;
+  watchShortcut.t=setInterval(async()=>{
+    try{const d=await native('data');if(sig(d.actions)!==old){clearInterval(watchShortcut.t);reload()}}catch(e){}
+    if(++k>120)clearInterval(watchShortcut.t);
+  },1500);
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-sc]');if(!b)return;
+  const d=b.dataset;
+  if(d.sc==='list'){openShortcuts(d.p);return}
+  closeSheet();
+  native('shortcutAdd',{p:d.p,cls:d.cls,uri:d.uri,label:d.l}).then(watchShortcut).catch(fail);
+});
+
 /* run / review sheet: an action never runs just because it was tapped */
 let ED=null;
 function openAct(id){

@@ -371,6 +371,7 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
             return "screen=${if (pm.isInteractive) "on" else "off"} locked=${if (km.isKeyguardLocked) "yes" else "no"} keyboard=${if (kb) "open" else "closed"} battery=${bat ?: "?"}%"
         }
         override suspend fun launch(packageName: String): Boolean {
+            if (packageName.startsWith("shortcut:")) return com.vani.app.assistant.AppShortcuts.launch(this@VaniAccessibilityService, packageName)
             val i = packageManager.getLaunchIntentForPackage(packageName) ?: return false
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
             return runCatching { startActivity(i); true }.getOrDefault(false)
