@@ -77,6 +77,7 @@ class WebBridge(private val a: MainActivity) {
                 put("overlayOpacity", p.overlayOpacity); put("overlayBg", p.overlayBg); put("overlayText", p.overlayText); put("overlayRadius", p.overlayRadius); put("overlayOrb", p.overlayOrb); put("overlayOutline", p.overlayOutline); put("voiceOutput", p.voiceOutput); put("autoSaveTasks", p.autoSaveTasks); put("accent", p.accent)
                 put("wakeEngine", p.wakeEngine); put("owwThreshold", p.owwThreshold); put("owwReady", WakeControl.owwReady(app))
                                 put("liveEngine", p.liveEngine); put("noWait", com.vani.app.assistant.InstantControls.noWait(app)); put("localSpeak", p.localSpeak); put("localOffline", p.localOffline); put("localTranscribe", p.localTranscribe); put("askBeforeSend", p.askBeforeSend); put("autoReadScreen", p.autoReadScreen); put("searchBrowser", p.searchBrowser); put("localModel", localJson())
+                                put("autoPinPay", p.autoPinPay); put("hasSavedPin", p.hasSavedPin); put("userRules", buildJsonArray { p.userRules.forEach { add(it) } })
                                 put("liveModels", buildJsonArray { LIVE_MODELS.forEach { (id, d) -> addJsonObject { put("id", id); put("desc", d) } } })
     }
 
@@ -269,8 +270,8 @@ class WebBridge(private val a: MainActivity) {
             put("prefs", prefsJson(app.settings.prefs.first())); put("data", dataJson()); put("perms", permsJson())
         }
         "data" -> dataJson()
-        "instantGet" -> com.vani.app.assistant.InstantControls.json(app)
-        "instantSet" -> { com.vani.app.assistant.InstantControls.save(app, q); com.vani.app.assistant.InstantControls.json(app) }
+        "instantGet" -> { val (ap, ac, _) = app.repo.snapshot(); com.vani.app.assistant.InstantControls.json(app, ap, ac) }
+        "instantSet" -> { com.vani.app.assistant.InstantControls.save(app, q); val (ap, ac, _) = app.repo.snapshot(); com.vani.app.assistant.InstantControls.json(app, ap, ac) }
         "prefs" -> prefsJson(app.settings.prefs.first())
         "perms" -> permsJson()
         "requestPerm" -> { requestPerm(q.str("id")); JsonNull }
@@ -283,10 +284,19 @@ class WebBridge(private val a: MainActivity) {
         "installed" -> withContext(Dispatchers.Default) { buildJsonArray { app.repo.installedApps().forEach { x -> addJsonObject { put("p", x.packageName); put("label", x.label) } } } }
         "addApp" -> { val p = q.str("p").trim(); val manual = q.bool("manual")
             val note = if (manual && !app.repo.isInstalled(p)) "$p is not installed on this phone. Added anyway so you can build actions for it." else ""
-            app.repo.addApp(p, q.str("label"), manual); JsonPrimitive(note) }
-        "removeApp" -> { app.repo.removeApp(q.str("p")); JsonNull }
-        "saveAction" -> { val act: ActionDef = q.dec("action"); JsonPrimitive(app.repo.saveAction(act)) }
-        "deleteAction" -> { app.repo.deleteAction(q["id"]!!.jsonPrimitive.long); JsonNull }
+            app.repo.addApp(p, q.str("label"), manual); app.live.refreshCatalog(); JsonPrimitive(note) }
+        "removeApp" -> { app.repo.removeApp(q.str("p")); app.live.refreshCatalog(); JsonNull }
+        "saveAction" -> {
+            val act: ActionDef = q.dec("action")
+            val id = app.repo.saveAction(act)
+            if (SkillStore.load(app).any { it.actionId == id }) SkillStore.learned(app, id, act.name)
+            app.live.refreshCatalog()
+            JsonPrimitive(id)
+        }
+        "deleteAction" -> {
+            val id = q["id"]!!.jsonPrimitive.long
+            app.repo.deleteAction(id); SkillStore.forget(app, id); app.live.refreshCatalog(); JsonNull
+        }
         "contacts" -> if (!has(Manifest.permission.READ_CONTACTS)) buildJsonObject { put("needsPermission", true) }
             else buildJsonObject { put("results", buildJsonArray { app.repo.searchContacts(q.str("q")).forEach { c -> addJsonObject { put("name", c.name); put("number", c.number) } } }) }
         "saveAlias" -> { app.repo.saveAlias(q.dec("alias")); JsonNull }
@@ -326,7 +336,7 @@ class WebBridge(private val a: MainActivity) {
                     buildJsonArray { app.repo.snapshot().second.filter { meta.containsKey(it.id) }.forEach { d -> val m = meta[d.id]!!
                         addJsonObject { put("id", d.id); put("name", d.name); put("steps", d.steps.size); put("runs", m.runs); put("ok", m.ok); put("avgMs", m.avgMs); put("version", m.version); put("lastError", m.lastError)
                             put("phrases", buildJsonArray { d.phrases.forEach { add(it) } }) } } } }
-                "liveSkillDelete" -> { val id = q.str("id").toLongOrNull(); if (id != null) { app.repo.deleteAction(id); SkillStore.forget(app, id) }; JsonNull }
+                "liveSkillDelete" -> { val id = q.str("id").toLongOrNull(); if (id != null) { app.repo.deleteAction(id); SkillStore.forget(app, id); app.live.refreshCatalog() }; JsonNull }
         "stop" -> { app.controller.stop(); JsonNull }
         "command" -> { app.live.sendText(q.str("text")); JsonNull }
         "liveSend" -> { app.live.sendText(q.str("text")); JsonNull }
@@ -340,7 +350,7 @@ class WebBridge(private val a: MainActivity) {
         "testStep" -> {
             val svc = VaniAccessibilityService.instance
             if (svc == null) JsonPrimitive("Failed: accessibility service is off.")
-            else { val s: Step = q.dec("step"); JsonPrimitive(try { "OK: " + StepExecutor(svc.driver()).runStep(s) } catch (e: StepFailure) { "Failed: " + e.message }) }
+            else { val s: Step = q.dec("step"); JsonPrimitive(try { "OK: " + StepExecutor(svc.driver(), secretProvider = { app.settings.savedPassword() }).runStep(s) } catch (e: StepFailure) { "Failed: " + e.message }) }
         }
         "record" -> {
             val pkg = q.str("p"); val rec = app.recorder; val overlay = app.overlay
@@ -364,6 +374,18 @@ class WebBridge(private val a: MainActivity) {
         }
         // settings
         "setPref" -> { setPref(q.str("key"), q["value"]!!.jsonPrimitive); prefsJson(app.settings.prefs.first()) }
+        "savePin" -> { val pin = q.str("pin").trim(); if (pin.isEmpty()) throw IllegalArgumentException("PIN is empty"); app.settings.savePassword(pin); prefsJson(app.settings.prefs.first()) }
+        "clearPin" -> { app.settings.clearPassword(); prefsJson(app.settings.prefs.first()) }
+        "addRule" -> {
+            val rule = q.str("rule").trim()
+            if (rule.isNotEmpty()) {
+                app.settings.addUserRule(rule)
+                if (Regex("(?i)\\b(pin|mpin|pay|payment)\\b").containsMatchIn(rule) &&
+                    Regex("(?i)don.?t ask|never ask|myself|auto|always enter|without asking").containsMatchIn(rule)) app.settings.setAutoPinPay(true)
+            }
+            prefsJson(app.settings.prefs.first())
+        }
+        "deleteRule" -> { app.settings.removeUserRule(q.str("rule")); prefsJson(app.settings.prefs.first()) }
         "saveKey" -> saveKey(q.str("key"))
         "models" -> modelsJson(app.gemini.listModels())
         "savePico" -> { app.settings.savePicoKey(q.str("key")); prefsJson(app.settings.prefs.first()) }
@@ -413,6 +435,7 @@ class WebBridge(private val a: MainActivity) {
             "localOffline" -> s.setLocalOffline(v.boolean)
             "localTranscribe" -> s.setLocalTranscribe(v.boolean)
             "askBeforeSend" -> s.setAskBeforeSend(v.boolean)
+            "autoPinPay" -> s.setAutoPinPay(v.boolean)
             "autoReadScreen" -> s.setAutoReadScreen(v.boolean)
             "searchBrowser" -> s.setSearchBrowser(v.content)
             "floatingButton" -> { s.setFloat(v.boolean); app.overlay.showFloatingButton(v.boolean) }

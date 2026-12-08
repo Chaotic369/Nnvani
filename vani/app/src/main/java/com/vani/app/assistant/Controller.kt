@@ -66,7 +66,13 @@ class Controller(private val ctx: Context, private val repo: Repo, private val s
         scope.launch {
             set { it.copy(heard = command, error = null, status = "Understanding…", log = emptyList()) }
             val (apps, actions, aliases) = repo.snapshot()
-            when (val m = repo.matcher().match(command)) {   // the matcher VaniApp already warmed at start: no regex rebuild on the first command
+            val matched: LocalIntent = when (val ins = InstantControls.find(ctx, command, apps, actions = actions)) {
+                is InstantControls.Hit.Open -> LocalIntent.OpenApp(ins.app)
+                is InstantControls.Hit.Action -> LocalIntent.RunAction(ins.action, emptyMap())
+                is InstantControls.Hit.Ctl -> ins.control
+                null -> repo.matcher().match(command)
+            }
+            when (val m = matched) {   // the matcher VaniApp already warmed at start: no regex rebuild on the first command
                 is LocalIntent.RunAction -> stage(m.action.name, m.action.steps, m.inputs, m.action, false)
                 is LocalIntent.NeedInputs -> stage(m.action.name, m.action.steps, m.known, m.action, false)
                 is LocalIntent.NeedsSetup -> set { it.copy(status = "Idle", error = "“${m.action.name}” has no steps yet. Open Actions and tap Set up.") }
@@ -79,6 +85,29 @@ class Controller(private val ctx: Context, private val repo: Repo, private val s
                     "global_action" -> stage(m.say.trimEnd('.'), listOf(Step(StepType.GLOBAL, value = m.args["action"], retries = 0)), emptyMap(), null, false)
                     "system_action" -> stage(m.args["key"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercase() }, listOf(Step(StepType.SYSTEM, value = m.args["key"].orEmpty() + "=" + m.args["value"].orEmpty(), retries = 0)), emptyMap(), null, false)
                     "open_settings" -> stage("Open settings", listOf(Step(StepType.SYSTEM, value = "open_settings=" + m.args["page"].orEmpty(), retries = 0)), emptyMap(), null, false)
+                    "type_password" -> stage("Enter saved PIN", listOf(Step(StepType.ENTER_PIN, mode = if (m.args["submit"].equals("false", true)) "nosubmit" else "submit", retries = 0)), emptyMap(), null, false)
+                    "save_password" -> {
+                        val pw = m.args["password"].orEmpty().trim()
+                        if (pw.isEmpty()) set { it.copy(status = "Idle", error = "No PIN or password provided.") }
+                        else { settings.savePassword(pw); set { it.copy(status = "Saved PIN (encrypted)", error = null) } }
+                    }
+                    "set_auto_pin_pay" -> {
+                        val on = m.args["value"].orEmpty().lowercase() in setOf("on", "true", "yes")
+                        settings.setAutoPinPay(on)
+                        set { it.copy(status = if (on) "Auto-enter PIN enabled forever" else "Will ask before paying/PIN", error = null) }
+                    }
+                    "remember_rule" -> {
+                        val r = m.args["rule"].orEmpty().trim()
+                        if (r.isNotEmpty()) {
+                            settings.addUserRule(r)
+                            if (Regex("(?i)\\b(pin|mpin|pay|payment)\\b").containsMatchIn(r) && Regex("(?i)don.?t ask|never ask|myself|auto|always enter").containsMatchIn(r)) settings.setAutoPinPay(true)
+                            set { it.copy(status = "Remembered: $r", error = null) }
+                        } else set { it.copy(status = "Idle", error = "What should I remember?") }
+                    }
+                    "forget_rule" -> {
+                        val removed = settings.removeUserRule(m.args["rule"].orEmpty())
+                        set { it.copy(status = if (removed != null) "Forgot: $removed" else "No matching remembered rule", error = null) }
+                    }
                     "save_contact" -> {
                         val sc = ContactBook.save(ctx, m.args["name"].orEmpty(), m.args["number"].orEmpty(), "", "")
                         if (sc.number.isNotBlank()) repo.saveAlias(ContactAlias(sc.name, sc.name, sc.number))
@@ -174,11 +203,11 @@ class Controller(private val ctx: Context, private val repo: Repo, private val s
                                                                 )
                                 val installedSet = withContext(Dispatchers.IO) { repo.installedApps().map { it.packageName }.toSet() }
                                 when (val res = PlanValidator.validate(plan, installedSet)) {
-                                    is PlanResult.Ok -> StepExecutor(svc.driver(), aiStepRunner = null).run(res.steps, inputs) == null
+                                    is PlanResult.Ok -> StepExecutor(svc.driver(), aiStepRunner = null, secretProvider = { settings.savedPassword() }).run(res.steps, inputs) == null
                                     is PlanResult.Invalid -> false
                                 }
                             }
-                            failure = StepExecutor(svc.driver(), aiStepRunner = aiStepRunner).run(steps, inputs) { ev ->
+                            failure = StepExecutor(svc.driver(), aiStepRunner = aiStepRunner, secretProvider = { settings.savedPassword() }).run(steps, inputs) { ev ->
                                 when (ev) {
                                     is StepEvent.Started -> mark(ev.index, '>')
                                     is StepEvent.Done -> mark(ev.index, 'v')

@@ -351,7 +351,10 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                     speech.pick = { alts -> bestAlt(alts) }
                     speech.noWait = InstantControls.noWait(app)
                     speech.early = { t -> val c = forMatch(pretty(t)); c.isNotBlank() && runCatching { InstantControls.find(app, c, app.repo.appsNow())?.waitMs == 0L }.getOrDefault(false) }
-                    speech.bias = runCatching { InstantControls.hints(app, app.repo.snapshot().first.map { it.label }) }.getOrDefault(emptyList())
+                    speech.bias = runCatching {
+                        val (ap, ac, _) = app.repo.snapshot()
+                        InstantControls.hints(app, ap.map { it.label } + ac.flatMap { listOf(it.name) + it.phrases })
+                    }.getOrDefault(emptyList())
                     runCatching { speech.start(app.latestPrefs.silenceSec, cb) }
                         .onFailure { done.complete("" to (it.message ?: it.javaClass.simpleName)) }
                     while (!done.isCompleted && !speaking() && System.currentTimeMillis() - lastEvent < 15_000) delay(if (speech.noWait) 5L else 20L)
@@ -464,9 +467,15 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
     }
 
     private suspend fun turn(userText: String) {
-        system = live.systemText(EXTRA)   // picks up control names and phonetic words edited since the session started
+        system = live.systemText(EXTRA)   // picks up control names, remembered rules, and edited tasks since the session started
         app.overlay.setLiveMode(OverlayManager.ORB_WORKING); app.overlay.updateLive("Thinking…")
-        val intent = app.repo.matcher().match(userText)   // from memory: no database read
+        val snap = app.repo.snapshot()
+        val intent = when (val ins = InstantControls.find(app, userText, snap.first, actions = snap.second)) {
+            is InstantControls.Hit.Open -> LocalIntent.OpenApp(ins.app)
+            is InstantControls.Hit.Ctl -> ins.control
+            is InstantControls.Hit.Action -> LocalIntent.RunAction(ins.action, emptyMap())
+            null -> app.repo.matcher().match(userText)   // from memory: no database read
+        }
         if (intent is LocalIntent.Control || intent is LocalIntent.OpenApp || intent is LocalIntent.CallContact) { dispatch(intent, userText, null); return }   // no Gemini-key read (DataStore + Keystore) before a phone command
         if (localBrain || app.settings.geminiKey().isNullOrBlank()) { dispatch(intent, userText, if (localBrain) null else "No Gemini key is saved."); return }
         var skillFailed = false
@@ -515,7 +524,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                         var screen = live.screenForCalls(res.calls.map { it.name to it.args }, forceShot = needRecoveryShot)
                         unchangedCount = if (screen.startsWith("screen_changed=false")) unchangedCount + 1 else 0
                         if (repeatCount >= 2 || unchangedCount >= 2) {
-                            screen += "\n[recovery hint: the previous action repeated or did not change the screen. Do NOT repeat the exact same call. Inspect the attached Set-of-Mark screenshot, dismiss any popup/ad/keyboard, scroll, or choose a different element/coordinate.]"
+                            screen += "\n[recovery hint: the previous action repeated or did not change the screen. Do NOT repeat the same search or tap, and do NOT scroll unless the target is off-screen. Inspect the attached Set-of-Mark screenshot, dismiss any popup/ad/keyboard, or pick a different element or exact xNorm/yNorm coordinates.]"
                         }
                         val shot = live.localShot; live.localShot = null
                         history += buildJsonObject {
@@ -577,8 +586,17 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
     private fun isFast(m: LocalIntent): Boolean =
         m is LocalIntent.Control || m is LocalIntent.OpenApp || m is LocalIntent.CallContact || (m is LocalIntent.RunAction && !m.action.risky)
 
-    /** No Gemini: saved actions, "open <app>" and "call <contact>" through the normal matcher. */
-    private suspend fun offlineTurn(text: String, reason: String?) = dispatch(app.repo.matcher().match(text), text, reason)
+    /** No Gemini: saved actions, manual controls, "open <app>" and "call <contact>" through the normal matcher. */
+    private suspend fun offlineTurn(text: String, reason: String?) {
+        val snap = app.repo.snapshot()
+        val intent = when (val ins = InstantControls.find(app, text, snap.first, actions = snap.second)) {
+            is InstantControls.Hit.Open -> LocalIntent.OpenApp(ins.app)
+            is InstantControls.Hit.Ctl -> ins.control
+            is InstantControls.Hit.Action -> LocalIntent.RunAction(ins.action, emptyMap())
+            null -> app.repo.matcher().match(text)
+        }
+        dispatch(intent, text, reason)
+    }
 
     /** Starts the call this instant: no tool lock, no screen read, no spoken sentence over the ringing (the log line is written afterwards). */
     private fun dialNow(a: com.vani.app.data.ContactAlias) {

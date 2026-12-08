@@ -3,6 +3,7 @@ package com.vani.app.assistant
 import android.content.Context
 import android.content.Intent
 import com.vani.app.VaniApp
+import com.vani.app.data.ActionDef
 import com.vani.app.data.AppDef
 import com.vani.app.executor.VaniAccessibilityService
 import kotlinx.serialization.json.*
@@ -15,6 +16,7 @@ object InstantControls {
         val waitMs: Long
         data class Open(val app: AppDef, override val waitMs: Long) : Hit
         data class Ctl(val control: LocalIntent.Control, override val waitMs: Long) : Hit
+        data class Action(val action: ActionDef, override val waitMs: Long) : Hit
     }
 
     /** Used only when a longer name starts the same way ("youtube" / "youtube music"). */
@@ -178,26 +180,40 @@ object InstantControls {
     }
 
     fun save(ctx: Context, q: JsonObject) {
-        if ((q["reset"] as? JsonPrimitive)?.booleanOrNull == true) prefs(ctx).edit().clear().apply()
-        else prefs(ctx).edit().putString("json", q.toString()).apply()
-        cache = if ((q["reset"] as? JsonPrimitive)?.booleanOrNull == true) true to DEFAULTS else parse(q)
-        (q["chain"] as? JsonPrimitive)?.booleanOrNull?.let { prefs(ctx).edit().putBoolean("chain", it).apply() }
-        prefs(ctx).edit().putBoolean("all_presets", true).apply()
+        val isReset = (q["reset"] as? JsonPrimitive)?.booleanOrNull == true
+        val ed = prefs(ctx).edit()
+        if (isReset) ed.clear() else ed.putString("json", q.toString())
+        (q["chain"] as? JsonPrimitive)?.booleanOrNull?.let { ed.putBoolean("chain", it) }
+        ed.putBoolean("all_presets", true)
+        ed.commit()
+        cache = if (isReset) true to DEFAULTS else parse(q)
     }
 
-    fun json(ctx: Context): JsonObject {
+    private fun actionFor(run: String, actions: List<ActionDef>): ActionDef? {
+        if (actions.isEmpty()) return null
+        val nr = norm(run).removePrefix("run ").removePrefix("do ").removePrefix("execute ").trim()
+        if (nr.isEmpty()) return null
+        val defined = actions.filter { it.isDefined }
+        defined.firstOrNull { norm(it.name) == nr }?.let { return it }
+        return defined.firstOrNull { a -> a.phrases.any { norm(it) == nr } }
+    }
+
+    fun json(ctx: Context, savedApps: List<AppDef> = emptyList(), actions: List<ActionDef> = emptyList()): JsonObject {
         val (apps, rules) = load(ctx)
         return buildJsonObject {
             put("apps", apps)
             put("chain", chain(ctx))
             putJsonArray("list") {
-                rules.forEach { r -> addJsonObject { put("say", r.say); put("run", r.run); put("on", r.on); put("name", r.name); put("ok", LocalControls.match(norm(r.run)) != null || appFor(ctx, r.run, emptyList()) != null) } }
+                rules.forEach { r ->
+                    val ok = LocalControls.match(norm(r.run)) != null || appFor(ctx, r.run, savedApps) != null || actionFor(r.run, actions) != null
+                    addJsonObject { put("say", r.say); put("run", r.run); put("on", r.on); put("name", r.name); put("ok", ok) }
+                }
             }
         }
     }
 
     /** Only a whole short utterance matches, so long commands ("message mom on whatsapp") fall through to the normal path. */
-    fun find(ctx: Context, said: String, apps: List<AppDef>, longOk: Boolean = false): Hit? {
+    fun find(ctx: Context, said: String, apps: List<AppDef>, longOk: Boolean = false, actions: List<ActionDef> = emptyList()): Hit? {
         val (openApps, rules) = load(ctx)
         val c = core(said)
         if (c.isEmpty()) return null
@@ -207,6 +223,7 @@ object InstantControls {
             ?: (if (ck.length >= 6) phrases.filter { Phonetics.key(it.first) == ck }.let { same -> if (same.map { it.second }.distinct().size == 1) same.first() else null } else null)
         found?.let { (p, run) ->
             val w = if (phrases.any { it.first.startsWith("$p ") }) LONGER_WAIT_MS else 0L
+            actionFor(run, actions)?.let { return Hit.Action(it, w) }
             val m = LocalControls.match(norm(run))
             if (m != null) return Hit.Ctl(m, w)
             appFor(ctx, run, apps)?.let { return Hit.Open(it, w) }
@@ -292,6 +309,7 @@ object InstantControls {
         data class Open(val app: AppDef) : ChainStep
         data class Search(val query: String) : ChainStep
         data class Ctl(val control: LocalIntent.Control) : ChainStep
+        data class Action(val action: ActionDef) : ChainStep
     }
 
     private val VERBS = setOf("open", "launch", "start")
@@ -303,7 +321,7 @@ object InstantControls {
         w[i] in setOf("download", "then", "save") || (w[i] == "and" && w.getOrNull(i + 1) in setOf("download", "open", "save", "then", "click", "tap"))
 
     /** The first finished command in [words], with how many words it used. Null: nothing is complete yet. */
-    fun next(ctx: Context, words: List<String>, apps: List<AppDef>): Pair<ChainStep, Int>? {
+    fun next(ctx: Context, words: List<String>, apps: List<AppDef>, actions: List<ActionDef> = emptyList()): Pair<ChainStep, Int>? {
         val (openApps, rules) = load(ctx)
         val phrases = rules.filter { it.on }.flatMap { r -> (r.say.split(',') + r.name).map { words(it) to r.run } }
             .filter { it.first.isNotEmpty() }.sortedByDescending { it.first.size }
@@ -328,6 +346,7 @@ object InstantControls {
                 }
             }
             phrases.firstOrNull { (p, _) -> i + p.size <= words.size && words.subList(i, i + p.size) == p }?.let { (p, run) ->
+                actionFor(run, actions)?.let { return ChainStep.Action(it) to (i + p.size) }
                 LocalControls.match(norm(run))?.let { return ChainStep.Ctl(it) to (i + p.size) }
                 appFor(ctx, run, apps)?.let { return ChainStep.Open(it) to (i + p.size) }
             }

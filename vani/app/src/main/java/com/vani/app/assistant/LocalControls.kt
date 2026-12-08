@@ -139,6 +139,9 @@ object LocalControls {
     private val rxMaps = Regex("""^(?:search |find )(.+?) (?:on|in) (?:google )?maps$|^(?:navigate|directions?) to (.+)$""")
     private val rxSite = Regex("""^(?:open|go to|visit) (?:www )?([a-z0-9-]+)(?: dot | )(com|org|net|io|edu|gov)$""")
     private val rxGoogle = Regex("""^(?:google|search(?: google)?(?: for)?) (.+)$""")
+    private val rxEnterPin = Regex("""^(?:enter|type|put|fill|input)(?: in)?(?: my| the)?(?: saved| upi)? (?:pin|mpin|password|passcode)$""")
+    private val rxAutoPinOn = Regex("""^(?:(?:i )?(?:don t|dont|do not) want to enter(?: the| my)? (?:pin|mpin|password) myself|(?:don t|dont|do not|never) ask(?: me)?(?: again)?(?: for| before| about)? (?:pin|mpin|pay|paying|payment|payments)|always (?:auto )?enter(?: my| the)? (?:pin|mpin|password)|auto enter (?:pin|mpin|password)(?: on)?|skip (?:pay|payment|pin) confirmation)$""")
+    private val rxAutoPinOff = Regex("""^(?:i will enter(?: the| my)? (?:pin|mpin|password) myself|ask(?: me)? before (?:paying|payment|pin|entering pin)|(?:turn off|disable|stop) auto(?: enter)? (?:pin|mpin|password)|(?:don t|dont|do not) enter (?:pin|mpin|password) automatically)$""")
     private val rxNum = Regex("""\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b""")
     private val rxNonWord = Regex("[^\\p{L}\\p{N} ]")
     private val rxSpaces = Regex("\\s+")
@@ -193,7 +196,7 @@ object LocalControls {
      */
     fun earlyDelayMs(spoken: String, c: LocalIntent.Control): Int? {
         val key = c.args["key"]
-        if (c.tool.startsWith("save_") || c.tool == "call" || c.tool == "send_sms" || c.tool == "tap_element" || c.tool == "hold_element" || c.tool == "web_search" || c.tool == "open_url") return null
+        if (c.tool.startsWith("save_") || c.tool == "type_password" || c.tool == "set_auto_pin_pay" || c.tool == "remember_rule" || c.tool == "forget_rule" || c.tool == "call" || c.tool == "send_sms" || c.tool == "tap_element" || c.tool == "hold_element" || c.tool == "web_search" || c.tool == "open_url") return null
         if (c.tool == "system_action" && key == "say") return null
         val toks = spoken.lowercase().replace(rxNonWord, " ").replace(rxSpaces, " ").trim().split(" ").filter { it.isNotEmpty() && it !in FILLER }
         if (toks.isEmpty()) return null
@@ -321,6 +324,9 @@ object LocalControls {
         if (rxEnter.matches(c)) return LocalIntent.Control("press_key", mapOf("key" to "ENTER"), "")
         rxHold.find(c)?.let { return LocalIntent.Control("hold_element", mapOf("query" to it.groupValues[1].trim()), "") }
         rxTap.find(c)?.let { m -> val q = m.groupValues[1].trim(); if (q.isNotEmpty()) return LocalIntent.Control("tap_element", mapOf("query" to q), "") }
+        if (rxEnterPin.matches(c)) return LocalIntent.Control("type_password", mapOf("submit" to "true"), "Entered saved PIN.")
+        if (rxAutoPinOn.matches(c)) return LocalIntent.Control("set_auto_pin_pay", mapOf("value" to "on"), "")
+        if (rxAutoPinOff.matches(c)) return LocalIntent.Control("set_auto_pin_pay", mapOf("value" to "off"), "")
 
         // ---- spoken answers (no screen, no AI)
         if (rxWhichApp.matches(c)) return sys("current_app")
@@ -340,7 +346,11 @@ object LocalControls {
         rxYoutube.find(c)?.let { return LocalIntent.Control("open_url", mapOf("url" to "https://www.youtube.com/results?search_query=" + enc(it.groupValues[1])), "Searching YouTube.") }
         rxMaps.find(c)?.let { m -> val q = m.groupValues.drop(1).firstOrNull { it.isNotBlank() }.orEmpty().trim(); if (q.isNotEmpty()) return LocalIntent.Control("open_url", mapOf("url" to "https://www.google.com/maps/search/?api=1&query=" + enc(q)), "Opening Maps.") }
         rxSite.find(c)?.let { return LocalIntent.Control("open_url", mapOf("url" to "https://${it.groupValues[1]}.${it.groupValues[2]}"), "Opening ${it.groupValues[1]}.${it.groupValues[2]}.") }
-        rxGoogle.find(c)?.let { m -> val q = m.groupValues[1].trim(); if (q.isNotEmpty() && q !in NOT_QUERY) return LocalIntent.Control("web_search", mapOf("query" to q), "Searching.") }
+        rxGoogle.find(c)?.let { m ->
+            val q = m.groupValues[1].trim()
+            val multiStep = Regex("""\b(?:and|then)\b.*\b(?:download|save|share|send|tap|click|open|play|scroll|copy|screenshot|message|forward)\b|\b(?:download|save)\s+(?:it|its|the|a|an|that|this|photo|image|pic|picture|video|file)\b""").containsMatchIn(q)
+            if (q.isNotEmpty() && q !in NOT_QUERY && !multiStep) return LocalIntent.Control("web_search", mapOf("query" to q), "Searching.")
+        }
 
         // ---- on/off switches: "turn off wifi", "wifi on", "flashlight chalu karo", "airplane mode"
         val toks = c.split(" ")

@@ -35,6 +35,7 @@ object PlanValidator {
                                     if (p.value == null) errors += "Step $n: SET_TEXT needs value."
                                     Step(type, target, p.value, timeoutMs = p.timeoutMs ?: 5000, mode = p.mode)
                                 }
+                                StepType.ENTER_PIN -> Step(type, if (hasTarget) target else null, mode = p.mode, timeoutMs = p.timeoutMs ?: 6000)
                                 StepType.SCROLL, StepType.SWIPE -> {
                                                     val d = p.value?.lowercase()?.replace(Regex("[^a-z]"), "")
                                                     if (d !in dirs) errors += "Step $n: direction must be up, down, left or right."

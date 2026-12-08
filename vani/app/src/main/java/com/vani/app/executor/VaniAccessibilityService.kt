@@ -229,7 +229,7 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
             override suspend fun tapAt(x: Int, y: Int): Boolean {
                 val (w, h) = realScreenSize()
                 val (fx, fy) = clampPt(x, y, w, h)
-                return gesture(Path().apply { moveTo(fx, fy) }, 80)
+                return gesture(Path().apply { moveTo(fx, fy) }, 70)
             }
 
             override suspend fun doubleTapAt(x: Int, y: Int): Boolean {
@@ -247,7 +247,7 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
             override suspend fun longPressAt(x: Int, y: Int): Boolean {
                 val (w, h) = realScreenSize()
                 val (fx, fy) = clampPt(x, y, w, h)
-                return gesture(Path().apply { moveTo(fx, fy) }, 750)
+                return gesture(Path().apply { moveTo(fx, fy) }, 700)
             }
 
             override suspend fun holdAt(x: Int, y: Int, durationMs: Long): Boolean {
@@ -277,13 +277,13 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
                 val (fx1, fy1) = clampPt(x1, y1, w, h)
                 val (fx2, fy2) = clampPt(x2, y2, w, h)
                 val dur = durationMs.coerceIn(60, 3500)
-                // Controlled scrolls (>=260ms) finish with a brief 65ms stationary brake so VelocityTracker does not fling past the target.
+                // Controlled scrolls (>=260ms) finish with a brief 45ms stationary brake so VelocityTracker does not fling past the target.
                 if (dur >= 260L && Build.VERSION.SDK_INT >= 26) {
                     return withPassThrough {
                         val move = GestureDescription.StrokeDescription(Path().apply { moveTo(fx1, fy1); lineTo(fx2, fy2) }, 0, dur, true)
                         if (!dispatchStrokesRaw(listOf(move))) return@withPassThrough false
                         val bx = (fx2 + 0.2f).coerceAtMost((w - 2).toFloat())
-                        val brake = move.continueStroke(Path().apply { moveTo(fx2, fy2); lineTo(bx, fy2) }, 0, 65L, false)
+                        val brake = move.continueStroke(Path().apply { moveTo(fx2, fy2); lineTo(bx, fy2) }, 0, 45L, false)
                         dispatchStrokesRaw(listOf(brake))
                     }
                 }

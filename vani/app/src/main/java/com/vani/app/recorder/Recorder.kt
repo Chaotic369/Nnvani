@@ -75,7 +75,13 @@ class Recorder(private val ownPackage: String) {
         val svc = VaniAccessibilityService.instance ?: return
         val dm = svc.resources.displayMetrics
         val src = e.source
-        if (src?.isPassword == true) return            // never record password fields
+        if (src?.isPassword == true || e.isPassword) {
+            // Never record actual secret characters; record a single AI-free ENTER_PIN step instead.
+            if (e.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && _steps.value.lastOrNull()?.type != StepType.ENTER_PIN) {
+                flushText(); add(Step(StepType.ENTER_PIN))
+            }
+            return
+        }
         when (e.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> if (pkg != lastPkg) { flushText(); lastPkg = pkg; if (_steps.value.isEmpty() || _steps.value.last().type != StepType.LAUNCH || _steps.value.last().value != pkg) add(Step(StepType.LAUNCH, value = pkg)) }
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
@@ -90,7 +96,6 @@ class Recorder(private val ownPackage: String) {
             }
             AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> { if (src == null) return; flushText(); add(Step(StepType.LONG_PRESS, tapTargetOf(svc, src, dm.widthPixels, dm.heightPixels))) }
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
-                if (e.isPassword) return
                 val t = targetOf(src, dm.widthPixels, dm.heightPixels).copy(text = null, contentDesc = src?.hintText?.toString())
                 val prevPending = pendingText
                 if (prevPending != null && prevPending.first.viewId != t.viewId) flushText()   // a different field started: keep the first one's text

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -102,6 +103,12 @@ data class Prefs(
     val smartTranscribe: Boolean = true,
     /** Turbo steps: cut the short pauses between action steps and skip waiting for the screen to settle. Faster, but taps can land before a screen is ready. */
     val turboSteps: Boolean = false,
+    /** Permanently skip payment/PIN confirmations and auto-enter saved PIN until turned off by the user. */
+    val autoPinPay: Boolean = false,
+    /** True when an encrypted PIN or password is saved on this device. */
+    val hasSavedPin: Boolean = false,
+    /** Persistent instructions/preferences the user asked Vani to remember across sessions. */
+    val userRules: List<String> = emptyList(),
 )
 
 class SettingsRepo(private val ctx: Context) {
@@ -118,14 +125,27 @@ class SettingsRepo(private val ctx: Context) {
         val oRadius = intPreferencesKey("ov_radius"); val oOrb = intPreferencesKey("ov_orb"); val oOutline = booleanPreferencesKey("ov_outline"); val voiceOut = stringPreferencesKey("voice_output"); val autoSave = booleanPreferencesKey("auto_save_tasks"); val accent = stringPreferencesKey("accent"); val oWidth = intPreferencesKey("ov_width")
         val vaniFirst = booleanPreferencesKey("vani_first"); val smartTranscribe = booleanPreferencesKey("smart_transcribe"); val turbo = booleanPreferencesKey("turbo_steps")
         val liveEngine = stringPreferencesKey("live_engine"); val localSpeak = booleanPreferencesKey("local_speak"); val localOffline = booleanPreferencesKey("local_offline"); val localTranscribe = booleanPreferencesKey("local_transcribe"); val askSend = booleanPreferencesKey("ask_before_send"); val autoRead = booleanPreferencesKey("auto_read_screen"); val searchBrowser = stringPreferencesKey("search_browser")
+        val autoPinPay = booleanPreferencesKey("auto_pin_pay"); val vaultPw = stringPreferencesKey("vault_pw_enc"); val userRules = stringPreferencesKey("user_rules_json")
     }
+    @Volatile var autoPinPayNow: Boolean = false
+        private set
+    @Volatile var userRulesCache: List<String> = emptyList()
+        private set
+    private fun decodeRules(raw: String?): List<String> =
+        raw?.let { runCatching { AppJson.decodeFromString<List<String>>(it) }.getOrNull() }.orEmpty().filter { it.isNotBlank() }
+
     val prefs: Flow<Prefs> = ctx.store.data.map { p ->
+        val rules = decodeRules(p[K.userRules])
+        val ap = p[K.autoPinPay] ?: false
+        autoPinPayNow = ap
+        userRulesCache = rules
         Prefs(p[K.silence] ?: 0.8f, p[K.model] ?: DEFAULT_CHAT_MODEL, p[K.wake] ?: false, p[K.sens] ?: 0.6f,
             p[K.volDD] ?: true, p[K.volUD] ?: false, p[K.float] ?: false, p[K.confirm] ?: true,
             p[K.gKey] != null, p[K.pKey] != null, p[K.wakeModel] ?: "", p[K.ext] ?: true, p[K.liveModel] ?: DEFAULT_LIVE_MODEL,
             p[K.wakeEngine] ?: "porcupine", p[K.owwThr] ?: 0.5f,
             p[K.oOpacity] ?: 80, p[K.oBg] ?: "#000000", p[K.oText] ?: 14.5f, p[K.oRadius] ?: 24, p[K.oOrb] ?: 66, p[K.oOutline] ?: false, p[K.voiceOut] ?: "speaker", p[K.autoSave] ?: true, p[K.accent] ?: "#E879F9", p[K.oWidth] ?: 180,
-            p[K.liveEngine] ?: "cloud", p[K.localSpeak] ?: true, p[K.localOffline] ?: false, p[K.localTranscribe] ?: false, p[K.askSend] ?: false, p[K.autoRead] ?: true, p[K.searchBrowser] ?: "chrome", p[K.vaniFirst] ?: false, p[K.smartTranscribe] ?: true, p[K.turbo] ?: false)
+            p[K.liveEngine] ?: "cloud", p[K.localSpeak] ?: true, p[K.localOffline] ?: false, p[K.localTranscribe] ?: false, p[K.askSend] ?: false, p[K.autoRead] ?: true, p[K.searchBrowser] ?: "chrome", p[K.vaniFirst] ?: false, p[K.smartTranscribe] ?: true, p[K.turbo] ?: false,
+            ap, p[K.vaultPw] != null, rules)
     }
     suspend fun edit(f: (MutablePreferences) -> Unit) { ctx.store.edit { f(it) } }
     suspend fun setSilence(v: Float) = edit { it[K.silence] = v.coerceIn(0f, 10f) }
@@ -166,6 +186,40 @@ class SettingsRepo(private val ctx: Context) {
     suspend fun savePicoKey(k: String) = edit { it[K.pKey] = SecretBox.encrypt(k.trim()) }
     suspend fun geminiKey(): String? = ctx.store.data.first()[K.gKey]?.let(SecretBox::decrypt)
     suspend fun picoKey(): String? = ctx.store.data.first()[K.pKey]?.let(SecretBox::decrypt)
-    suspend fun savePassword(pw: String) = edit { it[stringPreferencesKey("vault_pw_enc")] = SecretBox.encrypt(pw.trim()) }
-    suspend fun savedPassword(): String? = ctx.store.data.first()[stringPreferencesKey("vault_pw_enc")]?.let(SecretBox::decrypt)
+    suspend fun savePassword(pw: String) = edit { it[K.vaultPw] = SecretBox.encrypt(pw.trim()) }
+    suspend fun clearPassword() = edit { it.remove(K.vaultPw) }
+    suspend fun savedPassword(): String? = ctx.store.data.first()[K.vaultPw]?.let(SecretBox::decrypt)
+    suspend fun setAutoPinPay(v: Boolean) { autoPinPayNow = v; edit { it[K.autoPinPay] = v } }
+    suspend fun userRulesNow(): List<String> = decodeRules(ctx.store.data.first()[K.userRules]).also { userRulesCache = it }
+    suspend fun addUserRule(rule: String): List<String> {
+        val clean = rule.trim().replace(Regex("\\s+"), " ").take(240)
+        if (clean.isEmpty()) return userRulesNow()
+        var out: List<String> = emptyList()
+        edit { p ->
+            val cur = decodeRules(p[K.userRules]).filterNot { it.equals(clean, true) }
+            out = (cur + clean).takeLast(40)
+            p[K.userRules] = AppJson.encodeToString(out)
+        }
+        userRulesCache = out
+        return out
+    }
+    suspend fun removeUserRule(query: String): String? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        var removed: String? = null
+        var out: List<String> = emptyList()
+        edit { p ->
+            val cur = decodeRules(p[K.userRules])
+            if (q.equals("all", true) || q.equals("everything", true)) {
+                if (cur.isNotEmpty()) removed = "all ${cur.size} remembered rules"
+                out = emptyList()
+            } else {
+                val hit = cur.firstOrNull { it.equals(q, true) } ?: cur.firstOrNull { it.contains(q, true) }
+                if (hit != null) { removed = hit; out = cur.filterNot { it == hit } } else out = cur
+            }
+            p[K.userRules] = AppJson.encodeToString(out)
+        }
+        userRulesCache = out
+        return removed
+    }
 }

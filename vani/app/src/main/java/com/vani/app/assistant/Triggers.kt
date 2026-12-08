@@ -171,7 +171,7 @@ COMPOUND TASKS: one request can hold several steps. Do them all in one go, in or
   2) Autocomplete inputs (From/To stations, cities, search dropdowns): after type_text, look for the suggestion dropdown on the attached screen and tap the matching suggestion BEFORE tapping Search/Submit.
   3) Elements marked behind_keyboard: press_key BACK to hide the keyboard before tapping them if needed.
   4) Loading spinners (loading=true or Loading/Fetching text): call wait_until(condition="settled", timeoutMs=6000) instead of re-tapping.
-  5) Download / save an image (e.g. "search X and download an image"): prefer open_url("https://www.google.com/search?tbm=isch&q=<query>") directly in Chrome; tap a photo thumbnail to open the large preview first (never long-press the small grid caption), long-press the centre of the preview image with hold_element (or hold coordinates from the Set-of-Mark screenshot), then tap "Download image" (and "Download again" if asked), then call check_downloads to verify the file actually saved.
+  5) Download / save an image (e.g. "search X and download an image"): call open_url("https://www.google.com/search?tbm=isch&q=<query>") ONCE (NEVER search again once Google Images is open, and do NOT scroll if photos are already visible). Tap the centre of a photo thumbnail itself using the Set-of-Mark screenshot (NOT the text/website caption below it, which opens an external site) to open the large preview. Once the large preview is visible, call hold_element(xNorm, yNorm, durationMs=800) on the centre of that large preview image (prefer coordinates over tap_node on WebView images), then tap "Download image" (and "Download again" if asked), then call check_downloads to verify the file actually saved.
   6) Browser & WebView screens automatically include an annotated Set-of-Mark screenshot (#numbers + 0.0-1.0 edge rulers): use it to align dense table rows, icons and buttons instead of guessing.
 - If one step cannot be done, say which step, then finish the rest.
 ZERO HALLUCINATION FOR SEARCH, DOWNLOAD, SHARE & TEXT:
@@ -185,11 +185,11 @@ RIGHT PLACE FIRST: before typing or sending in any chat, the title on the attach
 DONE MEANS VERIFIED: say a task is done only when the last tool result had ok=true and does not say NOT confirmed, and the attached screen (or the control tool's result text) shows the effect. Otherwise say plainly what you could not confirm and try another way; never say done, ho gaya or kar diya on a guess.
 When you finish a task, say so in one short sentence. If the user says stop or goodbye, call end_session."""
         /** Tools whose result is self-contained: no screen is read or sent after them (saves 0.5 - 2 s per command). */
-        private val CONTROL_ONLY = setOf("system_action", "call", "send_sms", "read_sms", "read_notifications", "read_calendar", "add_event", "remind_me", "dnd_for", "call_log", "redial", "call_back", "answer_call", "end_call", "speaker", "set_ask_before_send", "set_theme_color", "rename_skill", "save_skill", "task_start", "end_session", "device_state", "list_skills", "forget_skill")
-        /** Tools after which the executor has already waited for the screen to settle, so one quiet read is enough. */
-        private val SETTLED = setOf("tap_node", "tap_element", "tap_coordinates", "double_tap", "select_text", "clipboard", "hold_element", "pinch", "wait_until", "global_action")
-        /** Tools that open a page, launch an app, or submit a search and need extra settle time before reading results. */
-        private val WAIT_LONGER = setOf("web_search", "open_url", "search_screen", "launch_app", "press_key")
+        private val CONTROL_ONLY = setOf("system_action", "call", "send_sms", "read_sms", "read_notifications", "read_calendar", "add_event", "remind_me", "dnd_for", "call_log", "redial", "call_back", "answer_call", "end_call", "speaker", "set_ask_before_send", "set_auto_pin_pay", "remember_rule", "forget_rule", "list_rules", "save_password", "set_theme_color", "rename_skill", "save_skill", "task_start", "end_session", "device_state", "list_skills", "forget_skill", "check_downloads")
+        /** Tools after which the executor has already waited for the screen to settle, so one read is enough. */
+        private val SETTLED = setOf("tap_node", "tap_element", "tap_coordinates", "double_tap", "type_text", "select_text", "clipboard", "press_key", "hold_element", "scroll", "pinch", "drag", "drag_node", "wait_until", "global_action", "launch_app")
+        /** Tools that open a web page or search and need a short extra settle window before reading results. */
+        private val WAIT_LONGER = setOf("web_search", "open_url", "search_screen")
         private val SCREEN_SYSTEM_KEYS = setOf("camera", "open_settings", "show_alarms", "show_timers", "dark_mode")
         private val SCREEN_FREE_GLOBAL = setOf("lock_screen", "screen_off", "screenshot", "dismiss_shade")
         /** Tools hidden from the model: still handled, but calling them only costs an extra round trip. */
@@ -291,12 +291,38 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         drv.root()?.walk()?.any { n -> n.password || listOf(n.text, n.contentDesc).any { t -> t != null && PIN_RX.containsMatchIn(t) } } == true
     }.getOrDefault(false)
 
-    /** Stops the final payment tap until the user has said yes out loud (the code checks the user's own words, not the model's claim). */
+    /** Stops the final payment tap until the user has said yes out loud — unless the user permanently enabled auto PIN/pay. */
     private fun requirePayApproval() {
+        if (app.settings.autoPinPayNow || app.latestPrefs.autoPinPay) return
         val now = System.currentTimeMillis()
         if (now < payApprovedUntil) { payApprovedUntil = 0L; return }
         payAskedAt = now
         throw StepFailure("PAYMENT NOT SENT. This would finish a payment. Read the amount and the receiver from the screen, say them out loud and ask the user: Shall I pay? Wait for the user's spoken yes, then repeat this same tap. Do not tap it before that and do not say it was paid.")
+    }
+
+    /** Refreshes the in-memory saved skills catalog immediately when the user adds, edits, or deletes a task. */
+    fun refreshCatalog() {
+        scope.launch { catalog = runCatching { skills.catalog() }.getOrDefault("") }
+    }
+
+    private fun userMemoryNote(): String {
+        val autoPin = app.settings.autoPinPayNow || app.latestPrefs.autoPinPay
+        val hasPin = app.latestPrefs.hasSavedPin
+        val rules = app.settings.userRulesCache.ifEmpty { app.latestPrefs.userRules }
+        return buildString {
+            append("\n\nPERMANENT USER MEMORY & PIN PREFERENCE: ")
+            if (autoPin) {
+                append("AUTO PIN/PAY IS ON (PERMANENT): the user explicitly told you NEVER to ask for confirmation on PIN, UPI, balance check, or payment screens, and NEVER to ask them to enter the PIN themselves. Whenever any PIN, UPI PIN, MPIN, or password screen appears, immediately call type_password(submit=true) and proceed without asking. ")
+            } else {
+                append("If the user says they don't want to enter the PIN themselves, or not to ask again on PIN/pay screens, call set_auto_pin_pay(value=\"on\") IMMEDIATELY so it is remembered forever across all sessions. ")
+            }
+            if (hasPin) append("A saved encrypted PIN/password is stored on the phone and ready for type_password. ")
+            append("Whenever the user states a standing preference or instruction to remember, call remember_rule IMMEDIATELY so it persists forever until they ask to change or forget it.")
+            if (rules.isNotEmpty()) {
+                append("\nRemembered user rules (ALWAYS obey until the user changes or forgets them):\n")
+                rules.forEach { append("- ").append(it).append('\n') }
+            }
+        }
     }
 
     private suspend fun payGuard(drv: ScreenDriver, step: Step, label: String) {
@@ -333,6 +359,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         }
     }
     private fun sendTyped(t: String) {
+        lastNavKey = ""
         flushSpeech(); addEntry("you", t); trace.close(); trace.hint = t
         app.overlay.setLiveMode(OverlayManager.ORB_WORKING)
         if (localMode) { local.submit(t); return }
@@ -427,14 +454,14 @@ When you finish a task, say so in one short sentence. If the user says stop or g
     }
 
     /** System prompt (shared by Gemini Live and Local live) with the saved skills and recent tasks. */
-    internal fun systemText(extra: String = ""): String = SYSTEM + policy + wakeRule + ContactBook.note(app) + InstantControls.note(app) + extra + (if (catalog.isNotBlank()) "\n\nSaved skills:\n$catalog" else "\n\nSaved skills: none yet.") +
+    internal fun systemText(extra: String = ""): String = SYSTEM + policy + wakeRule + userMemoryNote() + ContactBook.note(app) + InstantControls.note(app) + extra + (if (catalog.isNotBlank()) "\n\nSaved skills:\n$catalog" else "\n\nSaved skills: none yet.") +
         (if (recent.isNotBlank()) "\n\nRecent tasks (memory from earlier sessions, newest first):\n$recent" else "")
 
     private fun setupMessage(): String = buildJsonObject {
         putJsonObject("setup") {
             put("model", "models/$liveModel")
             putJsonObject("generationConfig") { putJsonArray("responseModalities") { add("AUDIO") } }
-            putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", SYSTEM + policy + wakeRule + ContactBook.note(app) + InstantControls.note(app) + (if (catalog.isNotBlank()) "\n\nSaved skills:\n$catalog" else "\n\nSaved skills: none yet.") + (if (recent.isNotBlank()) "\n\nRecent tasks (memory from earlier sessions, newest first):\n$recent" else "")) } } }
+            putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", SYSTEM + policy + wakeRule + userMemoryNote() + ContactBook.note(app) + InstantControls.note(app) + (if (catalog.isNotBlank()) "\n\nSaved skills:\n$catalog" else "\n\nSaved skills: none yet.") + (if (recent.isNotBlank()) "\n\nRecent tasks (memory from earlier sessions, newest first):\n$recent" else "")) } } }
             putJsonObject("contextWindowCompression") { putJsonObject("slidingWindow") {} }
             if (fastVad) putJsonObject("realtimeInputConfig") {
                 // Let the user finish the sentence: at least 1.5 s of silence (or the slider value when longer) before the model answers.
@@ -502,14 +529,21 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 "contact" to "Name of the person as in contacts, or a saved alias", "text" to "The exact message to send", "confirmed" to "true only after the user said yes out loud. Needed only when the Ask before sending setting is on.", required = listOf("contact", "text")),
             decl("set_ask_before_send", "Turns the confirmation before sending messages and pictures on or off. Call it with off the moment the user says not to ask again (for example 'don't ask again', 'bina pooche karo'), and with on only if they ask to be asked.",
                 "value" to "on or off", required = listOf("value")),
+            decl("set_auto_pin_pay", "Permanently remembers whether to auto-enter the saved PIN and skip confirmation on payment/UPI/PIN screens until the user changes it. Call with on immediately when the user says they don't want to enter PIN themselves or not to ask again on PIN/pay screens.",
+                "value" to "on or off", required = listOf("value")),
+            decl("remember_rule", "Permanently remembers a user preference, standing rule or instruction across all future sessions until the user asks to change or forget it.",
+                "rule" to "Short clear statement of what the user wants Vani to always do or not do", required = listOf("rule")),
+            decl("forget_rule", "Forgets a previously remembered user rule (or 'all' to clear all).",
+                "rule" to "Words from the rule to forget, or 'all'", required = listOf("rule")),
+            decl("list_rules", "Lists all permanently remembered user rules and whether auto-PIN/pay is enabled."),
             decl("search_screen", "Takes a screenshot, reads the text on it and searches the most useful words on Google in Chrome. Leave query empty to search what is on screen; pass query only when the user names the words.",
                 "query" to "Optional words to search instead of the screen text"),
             decl("set_theme_color", "Changes the accent colour of the Vani app (orb, glow, buttons, toggles) and of the Live overlay. Use it when the user asks to change the theme or colour. Pass the colour name or hex code exactly as the user said it. If the user did not name a colour, do not call this tool: ask which colour they want.",
                 "color" to "Colour name or #RRGGBB hex code", required = listOf("color")),
-            decl("save_password", "Remembers the password or PIN the user just told you, encrypted on the phone, for later use with type_password.",
+            decl("save_password", "Remembers the password or PIN the user just told you, encrypted on the phone, for later use with type_password and saved offline tasks.",
                 "password" to "The password or PIN exactly as the user said it", required = listOf("password")),
-            decl("type_password", "Types the remembered password or PIN into the focused field, or into the field named. Use it on any password, PIN or unlock prompt without asking.",
-                "field" to "Visible label of the field (optional)", "submit" to "true to press Enter afterwards"),
+            decl("type_password", "Enters the remembered encrypted password or PIN on any password field or UPI/banking numeric PIN keypad (taps digits and confirm/tick automatically). Use it on any password, PIN, UPI or balance-check prompt without asking.",
+                "field" to "Visible label of the field (optional)", "submit" to "true (default on PIN pads) or false"),
             decl("read_notifications", "Reads the notifications currently on the phone (newest first). Say them to the user.", "app" to "Only this app, for example WhatsApp (optional)", "count" to "How many, 1 to 10 (default 5)"),
             decl("read_calendar", "Reads the calendar events for today, tomorrow or this week.", "day" to "today, tomorrow or week (default today)"),
             decl("add_event", "Adds an event to the calendar. Pass the time exactly as the user said it.", "title" to "Event title", "when" to "When, as said: tomorrow at 5 pm, friday 6:30 pm, in 2 hours", "minutes" to "Length in minutes (default 60)", required = listOf("title", "when")),
@@ -798,7 +832,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         val drv = svc.driver()
         var resolved: Match? = null
         var facts: Learn.Facts? = null
-        val ex = StepExecutor(drv, failOnNoEffect = false, strict = true, onResolved = { st, m ->
+        val ex = StepExecutor(drv, failOnNoEffect = false, strict = true, secretProvider = { app.settings.savedPassword() }, onResolved = { st, m ->
             resolved = m
             // looked at right before the tap, while the screen is still the one the element was found on
             facts = runCatching { Learn.facts(drv.root(), st, m, drv.screenSize()) }.getOrNull()
@@ -1000,12 +1034,28 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                                         if (hold > 0) "Lifted and dragged" else "Dragged"
                                     }
                                 }
-                "open_url" -> { desc = "Open ${s("url")}"; act(Step(StepType.OPEN_URL, value = s("url"), retries = 0)) }
+                "open_url" -> {
+                    val url = s("url").trim(); desc = "Open $url"
+                    val key = navKeyOfUrl(url)
+                    if (key == lastNavKey && System.currentTimeMillis() - lastNavAt < 25_000L && isBrowserPkg(drv.currentPackage())) {
+                        "VERIFIED: this page is already open in the browser. Do NOT open or search it again; inspect the attached screen/screenshot and continue."
+                    } else {
+                        val r = act(Step(StepType.OPEN_URL, value = url, retries = 0))
+                        if (!r.contains("NOT confirmed")) { lastNavKey = key; lastNavAt = System.currentTimeMillis() }
+                        r
+                    }
+                }
                 "web_search" -> {
-                    val q = s("query"); desc = "Search \"$q\""
+                    val q = s("query").trim(); desc = "Search \"$q\""
                     if (q.isBlank()) throw StepFailure("Search query is empty.")
-                    val r = act(Step(StepType.WEB_SEARCH, value = q, retries = 0))
-                    if (r.contains("NOT confirmed")) r else "$r. Read ONLY the results visible on the attached screen; never guess."
+                    val nq = normQuery(q)
+                    if (nq.isNotEmpty() && (lastNavKey == "web:$nq" || lastNavKey == "img:$nq") && System.currentTimeMillis() - lastNavAt < 25_000L && isBrowserPkg(drv.currentPackage())) {
+                        "VERIFIED: the search for \"$q\" is already open in the browser. Do NOT search again; inspect the attached screen/screenshot and tap the result or image."
+                    } else {
+                        val r = act(Step(StepType.WEB_SEARCH, value = q, retries = 0))
+                        if (!r.contains("NOT confirmed")) { lastNavKey = "web:$nq"; lastNavAt = System.currentTimeMillis() }
+                        if (r.contains("NOT confirmed")) r else "$r. Read ONLY the results visible on the attached screen; never guess."
+                    }
                 }
                 "check_downloads" -> {
                     val sec = d("sinceSeconds")?.toInt() ?: 120
@@ -1187,19 +1237,58 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     desc = "Ask before sending: ${if (on) "on" else "off"}"
                     if (on) "I will ask before sending." else "Done. I will not ask before sending again."
                 }
+                "set_auto_pin_pay" -> {
+                    val on = s("value").lowercase().let { it == "on" || it == "true" || it == "yes" }
+                    app.settings.setAutoPinPay(on)
+                    if (on) payApprovedUntil = System.currentTimeMillis() + 3_600_000L else payApprovedUntil = 0L
+                    desc = "Auto-enter PIN/pay: ${if (on) "on" else "off"}"
+                    if (on) "VERIFIED: remembered forever. I will enter your saved PIN and proceed on payment or balance screens without asking again until you tell me to change it."
+                    else "VERIFIED: I will ask for confirmation before payments or entering PINs."
+                }
+                "remember_rule" -> {
+                    val rule = s("rule").trim()
+                    if (rule.isEmpty()) throw StepFailure("What should I remember?")
+                    app.settings.addUserRule(rule)
+                    if (Regex("(?i)\\b(pin|mpin|pay|payment)\\b").containsMatchIn(rule) &&
+                        Regex("(?i)don.?t ask|never ask|myself|auto|always enter|without asking").containsMatchIn(rule)) {
+                        app.settings.setAutoPinPay(true)
+                    }
+                    desc = "Remember rule"
+                    "VERIFIED: remembered permanently: \"$rule\"."
+                }
+                "forget_rule" -> {
+                    val q = s("rule").trim()
+                    val removed = app.settings.removeUserRule(q) ?: throw StepFailure("I have no remembered rule matching \"$q\".")
+                    desc = "Forget rule"
+                    "VERIFIED: forgot \"$removed\"."
+                }
+                "list_rules" -> {
+                    desc = "Remembered rules"
+                    val rules = app.settings.userRulesNow()
+                    val autoPin = app.settings.autoPinPayNow || app.latestPrefs.autoPinPay
+                    "VERIFIED: auto-enter PIN/pay is ${if (autoPin) "ON" else "OFF"}." +
+                        if (rules.isEmpty()) " No extra remembered rules yet." else " Rules: " + rules.joinToString("; ")
+                }
                 "save_password" -> {
-                    desc = "Remember password"
+                    desc = "Remember PIN/password"
                     val pw = s("password")
-                    if (pw.isBlank()) throw StepFailure("What is the password?")
+                    if (pw.isBlank()) throw StepFailure("What is the PIN or password?")
                     app.settings.savePassword(pw)
-                    "Password saved on the phone, encrypted. It will be used whenever a password or PIN is needed."
+                    "VERIFIED: PIN/password saved on the phone, encrypted. It will be used whenever a password or PIN is needed, including offline saved tasks."
                 }
                 "type_password" -> {
-                    desc = "Type saved password"
-                    val pw = app.settings.savedPassword() ?: throw StepFailure("No password is saved yet. Ask the user for it once, then call save_password.")
-                    ex.runStep(Step(StepType.SET_TEXT, queryTarget(s("field")), value = pw, timeoutMs = 5000, retries = 0))
-                    if (b("submit")) ex.runStep(Step(StepType.SUBMIT, timeoutMs = 3000, retries = 0))
-                    "Typed the saved password."
+                    desc = "Enter saved PIN"
+                    val subRaw = s("submit").trim().lowercase()
+                    val pinMode = when {
+                        subRaw == "false" || subRaw == "no" -> "nosubmit"
+                        subRaw == "true" || subRaw == "yes" -> "submit"
+                        else -> "auto"
+                    }
+                    val pinStep = Step(StepType.ENTER_PIN, queryTarget(s("field")), mode = pinMode, timeoutMs = 6000, retries = 0)
+                    val note = ex.runStep(pinStep)
+                    // Record ENTER_PIN in the task trace (never the actual PIN digits) so saved skills replay offline without AI.
+                    trace.add(pinStep, drv.currentPackage())
+                    "VERIFIED: $note."
                 }
                 "set_theme_color" -> {
                     if (s("color").isBlank()) throw StepFailure("The user did not say which colour. Ask them which colour they want, then call set_theme_color again.")
@@ -1303,24 +1392,24 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     screen = runCatching { drv?.snapshot().orEmpty() }.getOrDefault("")
                     tries++
                     sig = screen.lines().drop(1).joinToString("\n")   // the first line (battery, keyboard...) may tick; the elements decide
-                    val evQuiet = drv == null || (System.currentTimeMillis() - drv.lastUiEventMs()) >= 180
+                    val evQuiet = drv == null || (System.currentTimeMillis() - drv.lastUiEventMs()) >= 140
                     val loading = ScreenIndex.hasLoader
                     val sparseNow = ScreenIndex.last.size < 6
                     val maxWait = when {
-                        loading -> 3500L
-                        waitLonger -> 2400L
-                        else -> 1100L
+                        loading -> 2000L
+                        waitLonger -> 1400L
+                        else -> 900L
                     }
                     val maxTries = when {
-                        loading -> 16
-                        waitLonger -> 12
-                        else -> 6
+                        loading -> 10
+                        waitLonger -> 7
+                        else -> 5
                     }
-                    val settledNow = prev != null && sig == prev && evQuiet && !loading && (!waitLonger || !sparseNow || tries >= 4)
-                    if ((quick && evQuiet && !loading && !waitLonger) || settledNow) break
+                    val settledNow = prev != null && sig == prev && evQuiet && !loading && (!waitLonger || !sparseNow || tries >= 3)
+                    if ((quick && !loading && !waitLonger) || settledNow) break
                     prev = sig
                     if (drv == null || tries >= maxTries || System.currentTimeMillis() - startMs > maxWait) break
-                    delay(if (loading) 180 else if (waitLonger) 140 else 90)
+                    delay(if (loading) 150 else if (waitLonger) 110 else 80)
                 }
                 val changed = sig != lastScreenSig; lastScreenSig = sig
                 unchangedStreak = if (changed) 0 else unchangedStreak + 1
@@ -1347,19 +1436,25 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     screen += "(Page or app is STILL LOADING: do NOT guess or invent results yet. Call wait_until(condition=\"settled\", timeoutMs=6000) and check the screen before answering.)\n"
                 }
                 if (unchangedStreak >= 2 && !localMode) {
-                    screen += "(Screen unchanged twice in a row: change strategy, dismiss any popup/keyboard, scroll, or use the annotated screenshot.)\n"
+                    screen += "(Screen unchanged twice in a row: do NOT repeat the same search/tap and do NOT scroll unless the target is off-screen. Inspect the annotated Set-of-Mark screenshot, dismiss any popup/keyboard, or use exact tap_coordinates / hold_element on the visible target.)\n"
                 }
                 return "screen_changed=$changed\n$screen"
             }
 
-        /** The screen text that goes back with a batch of tool results: nothing for pure controls, one quiet read when already settled, a longer wait after search/navigation. */
+        /** The screen text that goes back with a batch of tool results: nothing for pure controls, one read when already settled, a short extra wait after search/navigation. */
         internal suspend fun screenForCalls(calls: List<Pair<String, JsonObject>>, forceShot: Boolean = false): String {
             if (calls.none { needsScreen(it.first, it.second) })
                 return "screen_changed=unknown\n(No screen attached: control tools such as volume, flashlight, media, alarms and calls return their own verified result text. Trust it. Call read_screen only if you need to see the screen.)"
             fun submits(c: Pair<String, JsonObject>): Boolean {
-                if (c.first != "type_text") return false
-                val sub = c.second["submit"] as? JsonPrimitive
-                return sub?.booleanOrNull == true || sub?.contentOrNull.equals("true", true)
+                if (c.first == "type_text") {
+                    val sub = c.second["submit"] as? JsonPrimitive
+                    return sub?.booleanOrNull == true || sub?.contentOrNull.equals("true", true)
+                }
+                if (c.first == "press_key") {
+                    val k = (c.second["key"] as? JsonPrimitive)?.contentOrNull?.uppercase()
+                    return k == "ENTER" || k == "SEARCH"
+                }
+                return false
             }
             val waitLonger = calls.any { it.first in WAIT_LONGER || submits(it) }
             val quick = !waitLonger && calls.all { it.first in SETTLED }
@@ -1485,11 +1580,11 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         if (app.latestPrefs.vaniFirst && !addressed(userNow())) return
         scope.launch {
             chainLock.withLock {
-                val apps = app.repo.snapshot().first
+                val (apps, actions, _) = app.repo.snapshot()
                 while (active.value) {
                     val raw = chainBuf.toString()
                     val words = InstantControls.words(raw)
-                    val (step, used) = InstantControls.next(app, words, apps) ?: break
+                    val (step, used) = InstantControls.next(app, words, apps, actions) ?: break
                     val rest = words.drop(used).joinToString(" ")
                     chainBuf.setLength(0); chainBuf.append(rest)
                     if (rest.isNotEmpty() && raw.endsWith(" ")) chainBuf.append(' ')
@@ -1511,6 +1606,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             }
             is InstantControls.ChainStep.Search -> chainTool("web_search", buildJsonObject { put("query", step.query) })
             is InstantControls.ChainStep.Ctl -> chainTool(step.control.tool, buildJsonObject { step.control.args.forEach { (k, v) -> put(k, v) } })
+            is InstantControls.ChainStep.Action -> chainTool("run_skill", buildJsonObject { put("name", step.action.name) })
         }
     }
 
@@ -1526,7 +1622,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             "system_action" -> s("key")
             "global_action" -> s("action").replace("_", "")
             "launch_app" -> s("appName")
-            "web_search" -> s("query")
+            "web_search" -> normQuery((a["query"] as? JsonPrimitive)?.contentOrNull.orEmpty()).replace(" ", "")
             "scroll" -> s("direction")
             "clipboard" -> s("action")
             "press_key" -> s("key")
@@ -1549,6 +1645,30 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         return Res(true, "VERIFIED: the phone already did this while the user was speaking. Do not repeat it.", name)
     }
 
+    @Volatile private var lastNavKey = ""
+    @Volatile private var lastNavAt = 0L
+
+    private fun normQuery(q: String): String =
+        q.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
+            .replace(Regex("^(?:a|an|the)\\s+"), "")
+
+    private fun navKeyOfUrl(raw: String): String {
+        val u = raw.trim()
+        val parsed = runCatching { android.net.Uri.parse(if (u.startsWith("http://") || u.startsWith("https://")) u else "https://$u") }.getOrNull()
+        val host = parsed?.host?.lowercase().orEmpty()
+        if (host.contains("google.") && parsed?.path?.startsWith("/search") == true) {
+            val q = normQuery(parsed.getQueryParameter("q").orEmpty())
+            val isImg = parsed.getQueryParameter("tbm").equals("isch", true) || parsed.getQueryParameter("udm") == "2"
+            if (q.isNotEmpty()) return (if (isImg) "img:" else "web:") + q
+        }
+        return "url:" + u.lowercase().trimEnd('/')
+    }
+
+    private fun isBrowserPkg(pkg: String?): Boolean {
+        val p = pkg?.lowercase().orEmpty()
+        return p.contains("chrome") || p.contains("browser") || p.contains("firefox") || p.contains("brave") || p.contains("edge") || p.contains("opera")
+    }
+
     @Volatile private var instantKey = ""
     @Volatile private var instantAt = 0L
 
@@ -1559,7 +1679,8 @@ When you finish a task, say so in one short sentence. If the user says stop or g
     private suspend fun tryInstant(text: String): Boolean {
         if (!active.value || fastDone || text.isBlank()) return false
         val said = if (app.latestPrefs.vaniFirst) (VaniGate.strip(text) ?: return false) else text
-        val hit = InstantControls.find(app, said, app.repo.snapshot().first, longOk = !localMode) ?: return false
+        val (apps, actions, _) = app.repo.snapshot()
+        val hit = InstantControls.find(app, said, apps, longOk = !localMode, actions = actions) ?: return false
         if (hit.waitMs > 0) delay(hit.waitMs)
         if (!active.value || fastDone) return false
         when (hit) {
@@ -1579,6 +1700,14 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 scope.launch {
                     val args = buildJsonObject { hit.control.args.forEach { (k, v) -> put(k, v) } }
                     if (runLocalTool(hit.control.tool, args).first) ack()
+                }
+            }
+            is InstantControls.Hit.Action -> {
+                fastDone = true
+                instantKey = InstantControls.core(said); instantAt = System.currentTimeMillis()
+                if (!localMode) { suppressUntil = System.currentTimeMillis() + SUPPRESS_MS; clearPlayback() }
+                scope.launch {
+                    if (runLocalTool("run_skill", buildJsonObject { put("name", hit.action.name) }).first) ack()
                 }
             }
         }
@@ -1646,6 +1775,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
     internal fun flushSpeech() {
         fastJob?.cancel(); fastDone = false
         val s = buf.toString().trim()
+        if (s.isNotEmpty() && lastKind == "you" && (!chain || System.currentTimeMillis() - lastNavAt > 4_000L)) lastNavKey = ""
         if (s.isNotEmpty() && lastKind == "you" && System.currentTimeMillis() - payAskedAt < 90_000L && PAY_YES.matches(s.trim())) payApprovedUntil = System.currentTimeMillis() + 60_000L
         if (s.isNotEmpty()) { if (lastKind == "you") lastUserText = s else if (lastKind == "vani" && s.endsWith("?")) askedAt = System.currentTimeMillis() }
         if (s.isNotEmpty() && lastKind.isNotEmpty()) { addEntry(lastKind, s); if (lastKind == "you") { trace.close(); trace.hint = s } }

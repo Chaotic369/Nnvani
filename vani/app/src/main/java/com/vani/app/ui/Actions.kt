@@ -179,7 +179,7 @@ private val fieldColors @Composable get() = OutlinedTextFieldDefaults.colors(unf
             }
         }
         item { Label("Add step"); FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            StepType.entries.forEach { t -> Pill(t.label) { steps += when (t) { StepType.LAUNCH -> Step(t, value = app.packageName); StepType.SCROLL, StepType.SWIPE -> Step(t, value = "down"); StepType.WAIT -> Step(t, value = "1000"); StepType.BACK, StepType.SUBMIT -> Step(t); StepType.OPEN_URL -> Step(t, value = "https://"); StepType.WEB_SEARCH -> Step(t, value = ""); else -> Step(t, Target(text = "")) } } } } }
+            StepType.entries.forEach { t -> Pill(t.label) { steps += when (t) { StepType.LAUNCH -> Step(t, value = app.packageName); StepType.ENTER_PIN -> Step(t); StepType.SCROLL, StepType.SWIPE -> Step(t, value = "down"); StepType.WAIT -> Step(t, value = "1000"); StepType.BACK, StepType.SUBMIT -> Step(t); StepType.OPEN_URL -> Step(t, value = "https://"); StepType.WEB_SEARCH -> Step(t, value = ""); else -> Step(t, Target(text = "")) } } } } }
         if (recorded == null) item { Label("Draft with AI"); OutlinedTextField(aiPrompt, { aiPrompt = it }, Modifier.fillMaxWidth(), placeholder = { Text("Describe what it should do") }, shape = RoundedCornerShape(14.dp), colors = fieldColors)
             Pill(if (aiBusy) "Thinking…" else "Ask AI for steps", Icons.Outlined.AutoAwesome, enabled = !aiBusy && aiPrompt.isNotBlank()) { aiBusy = true; scope.launch { vm.draftWithAi(app, aiPrompt).onSuccess { steps.clear(); steps.addAll(it); aiMsg = "Draft added. Review every step before saving." }.onFailure { aiMsg = it.message }; aiBusy = false } }
             aiMsg?.let { Muted(it) } }

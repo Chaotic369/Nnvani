@@ -206,6 +206,7 @@ fun describeStep(s: Step): String = when (s.type) {
     StepType.HOLD -> "Hold ${s.target?.describe()} (${s.holdMs} ms)"
     // never echo text into the log: it may be a secret
     StepType.SET_TEXT -> "Type text into ${s.target?.describe()} (${s.value?.length ?: 0} chars)"
+    StepType.ENTER_PIN -> "Enter saved PIN"
     StepType.SCROLL -> "Scroll ${s.value}${s.mode?.let { " ($it)" } ?: ""}"
     StepType.SWIPE -> "Swipe ${s.value}"
     StepType.BACK -> "Press Back"

@@ -24,6 +24,8 @@ class StepExecutor(
         private val onResolved: (suspend (Step, Match) -> Unit)? = null,
         /** Live mode: refuse to guess. A partial text match that fits several different elements, or typing with no field named while several fields are visible, fails with AMBIGUOUS instead of picking one. */
         private val strict: Boolean = false,
+        /** Reads the locally encrypted PIN/password on demand for [StepType.ENTER_PIN] (works offline with zero AI). */
+        private val secretProvider: (suspend () -> String?)? = null,
 ) {
 
     /** @return null on success, otherwise the failure message. */
@@ -256,12 +258,19 @@ class StepExecutor(
                             var changed = waitFor(if (canEscalateTap || canEscalateHold) minOf(checkLimit, 550) else checkLimit) {
                                 driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore
                             }
-                            // Escalation ladder: if a coordinate tap/hold had no effect and we have a real node, try ACTION_CLICK / ACTION_LONG_CLICK before giving up.
-                            if (changed == null && canEscalateTap) {
+                            val isWebUi = ScreenIndex.hasWebView || (pkgBefore ?: "").lowercase().let {
+                                it.contains("chrome") || it.contains("browser") || it.contains("firefox") || it.contains("brave") || it.contains("edge") || it.contains("opera") || it.contains("webview")
+                            }
+                            if (changed == null && isWebUi) {
+                                // On browsers/WebViews, wait longer for the real touch to render instead of firing a second ACTION_CLICK/LONG_CLICK on a parent link.
+                                changed = waitFor(minOf(checkLimit, 800)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
+                            }
+                            // Escalation ladder: on native apps, if a coordinate tap/hold had no effect and the target node itself is clickable/long-clickable, try accessibility action once.
+                            if (changed == null && !isWebUi && canEscalateTap && (m.how != "position" || m.node!!.clickable)) {
                                 if (m.node!!.click()) {
                                     changed = waitFor(minOf(checkLimit, 700)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
                                 }
-                            } else if (changed == null && canEscalateHold) {
+                            } else if (changed == null && !isWebUi && canEscalateHold && (m.how != "position" || m.node!!.longClickable)) {
                                 if (m.node!!.longClick()) {
                                     changed = waitFor(minOf(checkLimit, 700)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
                                 }
@@ -275,31 +284,47 @@ class StepExecutor(
                 StepType.SUBMIT -> {
             val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage()
             if (!driver.submit()) throw StepFailure("Could not press Enter/Search (no focused field or search button found)")
-            var changed = waitFor(minOf(step.timeoutMs, 1100)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
+            var changed = waitFor(minOf(step.timeoutMs, 800)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
             if (changed == null && driver.submitFallback()) {
-                changed = waitFor(minOf(step.timeoutMs, 1400)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
+                changed = waitFor(minOf(step.timeoutMs, 1000)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
             }
             if (changed == null) throw StepFailure("Enter/Search had no visible effect", acted = true)
-            settleWait(1200)
+            settleWait()
             "Pressed Enter/Search"
         }
         StepType.OPEN_URL -> {
             val url = step.value?.takeIf { it.isNotBlank() } ?: throw StepFailure("Open URL needs an address")
-            val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage()
+            val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage(); val evBefore = driver.lastUiEventMs()
             if (!driver.openUrl(url)) throw StepFailure("No app could open $url")
-            val changed = waitFor(minOf(step.timeoutMs, 3500)) { driver.currentPackage() != pkgBefore || driver.root()?.signature() != before }
-            if (changed != null) settleWait(1500) else driver.settle(600)
-            if (changed == null && failOnNoEffect) throw StepFailure("Opening $url had no visible effect", acted = true)
-            "Opened $url" + if (changed == null) " (screen did not visibly change - NOT confirmed: do not tell the user it opened; check the attached screen)" else ""
+            val changed = waitFor(minOf(step.timeoutMs, 3000)) {
+                driver.currentPackage() != pkgBefore || driver.root()?.signature() != before || (evBefore > 0L && driver.lastUiEventMs() != evBefore)
+            }
+            if (changed != null && step.mode != "nosettle") settleWait()
+            val curPkg = (driver.currentPackage() ?: "").lowercase()
+            val inBrowser = curPkg.contains("chrome") || curPkg.contains("browser") || curPkg.contains("firefox") || curPkg.contains("brave") || curPkg.contains("edge") || curPkg.contains("opera")
+            if (changed == null && !inBrowser && failOnNoEffect) throw StepFailure("Opening $url had no visible effect", acted = true)
+            when {
+                changed != null -> "Opened $url"
+                inBrowser -> "Opened $url in browser (still loading; do NOT call open_url or web_search again — wait_until settled and inspect the attached screen)"
+                else -> "Opened $url (screen did not visibly change - NOT confirmed: do not tell the user it opened; check the attached screen)"
+            }
         }
         StepType.WEB_SEARCH -> {
             val q = step.value?.takeIf { it.isNotBlank() } ?: throw StepFailure("Web search needs a query")
-            val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage()
+            val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage(); val evBefore = driver.lastUiEventMs()
             if (!driver.webSearch(q)) throw StepFailure("No browser could run the search")
-            val changed = waitFor(minOf(step.timeoutMs, 3500)) { driver.currentPackage() != pkgBefore || driver.root()?.signature() != before }
-            if (changed != null) settleWait(1500) else driver.settle(600)
-            if (changed == null && failOnNoEffect) throw StepFailure("Web search for \"$q\" had no visible effect", acted = true)
-            "Searched the web for \"$q\"" + if (changed == null) " (screen did not visibly change - NOT confirmed: do not invent search results; check the attached screen)" else ""
+            val changed = waitFor(minOf(step.timeoutMs, 3000)) {
+                driver.currentPackage() != pkgBefore || driver.root()?.signature() != before || (evBefore > 0L && driver.lastUiEventMs() != evBefore)
+            }
+            if (changed != null && step.mode != "nosettle") settleWait()
+            val curPkg = (driver.currentPackage() ?: "").lowercase()
+            val inBrowser = curPkg.contains("chrome") || curPkg.contains("browser") || curPkg.contains("firefox") || curPkg.contains("brave") || curPkg.contains("edge") || curPkg.contains("opera")
+            if (changed == null && !inBrowser && failOnNoEffect) throw StepFailure("Web search for \"$q\" had no visible effect", acted = true)
+            when {
+                changed != null -> "Searched the web for \"$q\""
+                inBrowser -> "Searched the web for \"$q\" in browser (still loading; do NOT search again — wait_until settled and read ONLY visible results)"
+                else -> "Searched the web for \"$q\" (screen did not visibly change - NOT confirmed: do not invent search results; check the attached screen)"
+            }
         }
         StepType.SET_TEXT -> {
                             val value = step.value ?: ""
@@ -373,6 +398,7 @@ class StepExecutor(
                             used?.let { onResolved?.invoke(step, Match(it, it.bounds.cx, it.bounds.cy, "text field")) }
                             "Text set (${value.length} chars) in field ${Guards.fieldLabel(used)}, read back from the field"
                         }
+        StepType.ENTER_PIN -> enterPinStep(step)
         StepType.SCROLL -> scrollStep(step)
         StepType.PINCH -> pinchStep(step)
         StepType.SELECT_TEXT -> selectTextStep(step)
@@ -453,6 +479,143 @@ class StepExecutor(
             }
 
     /**
+     * Enters the locally saved encrypted PIN/password without AI: works on both standard Android password fields
+     * and custom UPI / banking numeric keypads (0-9 + confirm/tick), never logging or returning the secret.
+     */
+    private suspend fun enterPinStep(step: Step): String {
+        val secret = secretProvider?.invoke()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw StepFailure("No PIN or password is saved yet. Save one in Settings > Safety or tell Vani your PIN once.")
+        val allDigits = secret.all { it.isDigit() }
+        val mode = step.mode?.trim()?.lowercase().orEmpty()
+        val wantNoSubmit = mode == "nosubmit"
+        val wantSubmit = mode == "submit" || mode == "true"
+
+        fun findKeypadDigit(root: UiNode, digit: Char, size: Pair<Int, Int>): UiNode? {
+            val (w, h) = size
+            val d = digit.toString()
+            val cands = root.walk().filter { n ->
+                n.visible && n.enabled && !n.editable && n.bounds.area > 0 &&
+                    n.bounds.r > 0 && n.bounds.l < w && n.bounds.b > 0 && n.bounds.t < h &&
+                    (n.text?.trim() == d || n.contentDesc?.trim() == d)
+            }.toList()
+            return cands.minWithOrNull(compareBy(
+                { if (it.bounds.cy >= (h * 0.35).toInt()) 0 else 1 },
+                { if (it.clickable) 0 else 1 },
+                { it.bounds.area },
+            ))
+        }
+
+        fun hasKeypad(root: UiNode, size: Pair<Int, Int>): Boolean {
+            if (!allDigits) return false
+            var count = 0
+            for (ch in '0'..'9') if (findKeypadDigit(root, ch, size) != null) count++
+            return count >= 5
+        }
+
+        fun findConfirmKey(root: UiNode, size: Pair<Int, Int>): UiNode? {
+            val (w, h) = size
+            val exactLabels = setOf("✓", "✔", "☑", "submit", "confirm", "done", "ok", "verify", "enter", "proceed", "next", "go")
+            val idHints = listOf("submit", "confirm", "tick", "done", "check", "verify", "ok", "enter")
+            val live = root.walk().filter { n ->
+                n.visible && n.enabled && !n.editable && n.bounds.area > 0 &&
+                    n.bounds.r > 0 && n.bounds.l < w && n.bounds.b > 0 && n.bounds.t < h
+            }.toList()
+            val byLabel = live.filter { n ->
+                val t = Guards.norm(n.text); val d = Guards.norm(n.contentDesc)
+                t in exactLabels || d in exactLabels ||
+                    d.contains("submit") || d.contains("confirm") || d.contains("done") || d.contains("tick") || d.contains("check")
+            }
+            if (byLabel.isNotEmpty()) return byLabel.minWithOrNull(compareBy({ if (it.bounds.cy >= (h * 0.45).toInt()) 0 else 1 }, { if (it.clickable) 0 else 1 }, { it.bounds.area }))
+            val byId = live.filter { n ->
+                val id = n.viewId?.substringAfter(":id/")?.lowercase().orEmpty()
+                id.isNotEmpty() && idHints.any { h0 -> id == h0 || id.contains(h0) } && !id.contains("delete") && !id.contains("clear") && !id.contains("back")
+            }
+            return byId.minWithOrNull(compareBy({ if (it.bounds.cy >= (h * 0.45).toInt()) 0 else 1 }, { if (it.clickable) 0 else 1 }, { it.bounds.area }))
+        }
+
+        val ready = waitFor(maxOf(step.timeoutMs, 4500)) {
+            val root = driver.root() ?: return@waitFor null
+            val size = driver.screenSize()
+            if (hasKeypad(root, size)) return@waitFor "keypad"
+            val m = step.target.takeIf { it.isSet() }?.let { NodeFinder.find(root, it, size) }
+            val field = m?.node?.takeIf { it.editable }
+                ?: root.walk().firstOrNull { it.editable && it.password && it.focused && it.visible }
+                ?: root.walk().firstOrNull { it.editable && it.password && it.visible }
+                ?: root.walk().firstOrNull { it.editable && it.focused && it.visible }
+                ?: root.walk().filter { it.editable && it.visible && it.bounds.area > 0 }.toList().singleOrNull()
+            if (field != null) "field" else null
+        } ?: throw StepFailure("No PIN keypad or password field found on screen")
+
+        if (ready == "keypad") {
+            val size = driver.screenSize()
+            for (ch in secret) {
+                val root = driver.root()
+                val key = root?.let { findKeypadDigit(it, ch, size) }
+                val tapped = if (key != null) {
+                    val c = key.bounds.clip(size.first, size.second)
+                    driver.tapAt(c.cx, c.cy) || key.click()
+                } else {
+                    driver.ocrFind(ch.toString())?.let { (x, y) -> driver.tapAt(x, y) } ?: false
+                }
+                if (!tapped) throw StepFailure("Could not tap PIN keypad digit")
+                driver.pause(110)
+            }
+            if (!wantNoSubmit) {
+                driver.pause(180)
+                val r = driver.root()
+                val okBtn = r?.let { findConfirmKey(it, size) }
+                if (okBtn != null) {
+                    val c = okBtn.bounds.clip(size.first, size.second)
+                    if (!(driver.tapAt(c.cx, c.cy) || okBtn.click())) driver.submit()
+                } else {
+                    driver.submit()
+                }
+                settleWait()
+            }
+            return "Entered saved PIN via keypad"
+        }
+
+        // Standard password / PIN EditText field
+        val root = driver.root() ?: throw StepFailure("The screen could not be read")
+        val size = driver.screenSize()
+        val m = step.target.takeIf { it.isSet() }?.let { NodeFinder.find(root, it, size) }
+        val field = m?.node?.takeIf { it.editable }
+            ?: root.walk().firstOrNull { it.editable && it.password && it.focused && it.visible }
+            ?: root.walk().firstOrNull { it.editable && it.password && it.visible }
+            ?: root.walk().firstOrNull { it.editable && it.focused && it.visible }
+            ?: root.walk().firstOrNull { it.editable && it.visible && it.bounds.area > 0 }
+            ?: throw StepFailure("No password or PIN field is visible")
+        if (!field.focused && field.bounds.area > 0) {
+            val c = field.bounds.clip(size.first, size.second)
+            runCatching { driver.tapAt(c.cx, c.cy) }
+            driver.settle(150)
+        }
+        val before = driver.root()?.signature()
+        var accepted = field.setText(secret)
+        if (accepted) driver.settle(200)
+        val afterSet = driver.root()
+        val changed = afterSet?.signature() != before || afterSet?.walk()?.any { it.editable && !it.showingHint && (it.text?.length ?: 0) >= secret.length } == true
+        if (!accepted || !changed) {
+            accepted = field.pasteText(secret)
+            if (accepted) driver.settle(200)
+        }
+        if (!accepted) throw StepFailure("The PIN/password field refused the saved PIN")
+        if (wantSubmit || (!wantNoSubmit && field.password)) {
+            driver.pause(120)
+            val r2 = driver.root()
+            val okBtn = r2?.let { findConfirmKey(it, size) }
+            if (okBtn != null) {
+                val c = okBtn.bounds.clip(size.first, size.second)
+                if (!(driver.tapAt(c.cx, c.cy) || okBtn.click())) driver.submit()
+            } else {
+                driver.submit()
+            }
+            settleWait()
+        }
+        return "Entered saved PIN"
+    }
+
+    /**
      * One real finger tap at the element's centre, like the user would do. Only when the point is off screen (or the gesture is
      * refused) the node's own click action is used: ACTION_CLICK often "succeeds" on a wrong or hidden ancestor and does nothing.
      */
@@ -497,15 +660,18 @@ class StepExecutor(
         private suspend fun scrollOnce(dir: String, amount: Float?, fast: Boolean, container: com.vani.app.data.Target? = null): Boolean {
             val root = driver.root()
             val (w, h) = driver.screenSize()
+            val pkg = (driver.currentPackage() ?: "").lowercase()
+            val isWebUi = ScreenIndex.hasWebView || pkg.contains("chrome") || pkg.contains("browser") || pkg.contains("firefox") || pkg.contains("brave") || pkg.contains("edge") || pkg.contains("opera") || pkg.contains("webview")
             val sc = root?.let { mainScrollable(it, dir, container) }
             val before = root?.signature()
             val fwd = dir == "down" || dir == "right"
-            if (sc != null && amount == null && !fast) {
+            if (sc != null && amount == null && !fast && !isWebUi) {
                 if (sc.scrollDir(dir)) {
                     if (waitFor(600) { driver.root()?.signature() != before } != null) return true
                 }
             }
-            val targetBounds = if (sc != null) sc.bounds.clip(w, h)
+            val ignoreThinWebStrip = isWebUi && container == null && (dir == "up" || dir == "down") && sc != null && (sc.bounds.b - sc.bounds.t) < h * 0.35f
+            val targetBounds = if (sc != null && !ignoreThinWebStrip) sc.bounds.clip(w, h)
             else if (container.isSet() && root != null) NodeFinder.find(root, container!!, w to h)?.node?.bounds?.clip(w, h)
             else null
             val b = targetBounds?.takeIf { (it.r - it.l) > w * 0.15f && (it.b - it.t) > h * 0.12f }

@@ -128,6 +128,7 @@ class SkillEngine(private val app: VaniApp) {
             phrases = ((existing?.phrases.orEmpty()) + ph).distinctBy { norm(it) }))
         SkillStore.learned(app, id, clean)
         lastSavedId = id
+        app.live.refreshCatalog()
         val contact = rec.contact.ifBlank { vars.entries.firstOrNull { k -> listOf("contact", "name", "person", "to").any { k.key.contains(it, true) } }?.value.orEmpty() }
         trace.markSaved(rec, clean, id, contact)
         trace.clear()
@@ -168,6 +169,7 @@ class SkillEngine(private val app: VaniApp) {
         SkillStore.learned(app, target.id, n)
         TaskJournal.rename(app, target.id, n)
         lastSavedId = target.id
+        app.live.refreshCatalog()
         return "Saved as \"$n\". You can now say \"$n\" any time."
     }
 
@@ -199,7 +201,7 @@ class SkillEngine(private val app: VaniApp) {
     suspend fun run(a: ActionDef, inputs: Map<String, String>, driver: ScreenDriver, onStep: (String) -> Unit): SkillRun {
         val t0 = System.currentTimeMillis()
         var failed = -1; var total = a.steps.size
-        val ex = StepExecutor(driver, pollMs = 100, settleStableMs = 250, failOnNoEffect = false)
+        val ex = StepExecutor(driver, pollMs = 100, settleStableMs = 250, failOnNoEffect = false, secretProvider = { app.settings.savedPassword() })
         val err = ex.run(a.steps, inputs) { e ->
             when (e) {
                 is StepEvent.Started -> onStep("▶ ${a.name} ${e.index + 1}/$total")

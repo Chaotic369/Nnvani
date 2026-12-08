@@ -136,8 +136,15 @@ object ScreenOcr {
                 canvas.drawText(lbl, 6f, ty + rulerTxt.textSize / 2f - 2f, rulerTxt)
             }
 
-            // Prioritize visible interactive & image nodes so Set-of-Mark stays crisp on dense web pages and image grids.
-                        val picked = (nodes.filter { (it.clickable || it.editable) && it.bounds.area > 0 } + nodes.filter { !it.clickable && !it.editable && it.bounds.area > 0 }).take(80)
+            // Skip full-screen background wrappers and prioritize inputs, large image/card targets, and interactive controls.
+            val fullArea = screenW.toLong() * screenH.toLong()
+            val usable = nodes.filter { it.bounds.area > 0 && it.bounds.area < (fullArea * 0.82).toLong() }
+            val picked = (
+                usable.filter { it.editable } +
+                usable.filter { !it.editable && it.clickable && it.bounds.area >= 12000 } +
+                usable.filter { !it.editable && it.clickable && it.bounds.area < 12000 } +
+                usable.filter { !it.editable && !it.clickable }
+            ).take(100)
             val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f }
             val tagBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             val tagTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = (out.width * 0.026f).coerceIn(16f, 26f); typeface = Typeface.DEFAULT_BOLD }
@@ -159,13 +166,17 @@ object ScreenOcr {
                 val label = n.idx.toString()
                 val bw = tagTxt.measureText(label) + 10f
                 val bh = tagTxt.textSize + 6f
-                var bx = l.coerceIn(2f, (out.width - bw - 2f).coerceAtLeast(2f))
-                var by = t.coerceIn(2f, (out.height - bh - 2f).coerceAtLeast(2f))
-                var badge = RectF(bx, by, bx + bw, by + bh)
-                if (usedBadges.any { RectF.intersects(it, badge) }) {
-                    bx = (r - bw).coerceIn(2f, (out.width - bw - 2f).coerceAtLeast(2f))
-                    badge = RectF(bx, by, bx + bw, by + bh)
-                }
+                val maxX = (out.width - bw - 2f).coerceAtLeast(2f)
+                val maxY = (out.height - bh - 2f).coerceAtLeast(2f)
+                val spots = listOf(
+                    l.coerceIn(2f, maxX) to t.coerceIn(2f, maxY),
+                    (r - bw).coerceIn(2f, maxX) to t.coerceIn(2f, maxY),
+                    l.coerceIn(2f, maxX) to (b - bh).coerceIn(2f, maxY),
+                    (r - bw).coerceIn(2f, maxX) to (b - bh).coerceIn(2f, maxY),
+                )
+                val badge = spots.map { (bx, by) -> RectF(bx, by, bx + bw, by + bh) }
+                    .firstOrNull { cand -> usedBadges.none { RectF.intersects(it, cand) } }
+                    ?: RectF(spots[0].first, spots[0].second, spots[0].first + bw, spots[0].second + bh)
                 usedBadges += badge
                 tagBg.color = 0xDD000000.toInt()
                 canvas.drawRoundRect(badge, 5f, 5f, tagBg)

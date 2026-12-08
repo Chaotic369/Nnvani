@@ -45,6 +45,9 @@ class IntentMatcher(
                 val SAVE_NUM_B = Regex("""^(?:save|remember|add|store)\s+(?:the\s+)?(?:number\s+)?(\+?\d[\d\s\-]{5,17}\d)\s+as\s+(?:contact\s+)?(.+)$""", RegexOption.IGNORE_CASE)
                 val SAVE_APP_A = Regex("""^(?:when|whenever|if)\s+i\s+say\s+(.+?)\s*,?\s+(?:open|launch|start)\s+(?:the\s+)?(.+?)(?:\s+app)?\s*$""", RegexOption.IGNORE_CASE)
                 val SAVE_APP_B = Regex("""^(?:remember|save)\s+(.+?)\s+(?:means|as)\s+(?:the\s+)?(.+?)\s+app\s*$""", RegexOption.IGNORE_CASE)
+                val SAVE_PIN_RX = Regex("""^(?:(?:save|remember|set|store)\s+(?:my\s+)?(?:upi\s+)?(?:pin|mpin|password|passcode)(?:\s+as|\s+is)?|my\s+(?:upi\s+)?(?:pin|mpin|password|passcode)\s+is)\s+(\S+)\s*$""", RegexOption.IGNORE_CASE)
+                val REMEMBER_RULE_RX = Regex("""^(?:always\s+remember|remember\s+forever|remember\s+that|from\s+now\s+on|always\s+follow\s+this)\s*[,:]?\s+(.+)$""", RegexOption.IGNORE_CASE)
+                val FORGET_RULE_RX = Regex("""^forget\s+(?:the\s+)?(?:rule|preference|memory|that)\s+(.+)$""", RegexOption.IGNORE_CASE)
     }
     private val rxCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
     private fun norm(s: String) = s.lowercase().replace(NON_WORD, " ").replace(SPACES, " ").trim()
@@ -94,6 +97,9 @@ class IntentMatcher(
         SAVE_NUM_B.find(teachRaw)?.let { m -> return LocalIntent.Control("save_contact", mapOf("name" to m.groupValues[2].trim(), "number" to m.groupValues[1].replace(DIGIT_SEP, "")), "") }
         SAVE_APP_A.find(teachRaw)?.let { m -> return LocalIntent.Control("save_app_name", mapOf("alias" to m.groupValues[1].trim(), "appName" to m.groupValues[2].trim()), "") }
         SAVE_APP_B.find(teachRaw)?.let { m -> return LocalIntent.Control("save_app_name", mapOf("alias" to m.groupValues[1].trim(), "appName" to m.groupValues[2].trim()), "") }
+        SAVE_PIN_RX.find(teachRaw)?.let { m -> return LocalIntent.Control("save_password", mapOf("password" to m.groupValues[1].trim()), "") }
+        REMEMBER_RULE_RX.find(teachRaw)?.let { m -> return LocalIntent.Control("remember_rule", mapOf("rule" to m.groupValues[1].trim()), "") }
+        FORGET_RULE_RX.find(teachRaw)?.let { m -> return LocalIntent.Control("forget_rule", mapOf("rule" to m.groupValues[1].trim()), "") }
         // 2. saved actions: phrase or "<name> [on|in <app>]", extracting {inputs} from the remainder
         var best: Triple<ActionDef, Map<String, String>, Int>? = null
         for (a in actions) {

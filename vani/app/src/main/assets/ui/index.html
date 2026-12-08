@@ -914,14 +914,14 @@ function appIcon(p){
   return '<span class="appic" data-icon="'+esc(p)+'">'+(icons[p]?'<img alt="" src="'+icons[p]+'">':ic('box'))+'</span>';
 }
 function setData(d){S.apps=d.apps||[];S.actions=d.actions||[];S.aliases=d.aliases||[];S.runs=d.runs||[]}
-async function reload(){try{setData(await native('data'));renderApps();renderHome();loadSkills()}catch(e){fail(e)}}
+async function reload(){try{setData(await native('data'));renderApps();renderHome();loadSkills();try{renderSettings()}catch(e){}}catch(e){fail(e)}}
 
 /* ---------- step helpers ---------- */
 const VAR=/\{([A-Za-z_][A-Za-z0-9_ ]{0,30})\}/g;
 function varsOf(steps){const o=[];steps.forEach(s=>[s.value,s.target&&s.target.text,s.target&&s.target.contentDesc].forEach(t=>{if(t)for(const m of t.matchAll(VAR)){const v=m[1].trim();if(!o.includes(v))o.push(v)}}));return o}
 function tdesc(t){if(!t)return 'screen';const o=[];if(t.viewId)o.push('id='+t.viewId);if(t.text)o.push('text="'+t.text+'"');if(t.contentDesc)o.push('desc="'+t.contentDesc+'"');if(t.nth)o.push('place='+t.nth);if(t.relX!=null&&t.relY!=null)o.push('pos=('+t.relX.toFixed(2)+','+t.relY.toFixed(2)+')');return o.join(', ')||'screen'}
-function sdesc(s){switch(s.type){case'LAUNCH':return 'Launch '+s.value;case'TAP':return 'Tap '+tdesc(s.target);case'LONG_PRESS':return 'Long-press '+tdesc(s.target);case'SET_TEXT':return 'Type text into '+tdesc(s.target)+' ('+((s.value||'').length)+' chars)';case'SCROLL':return 'Scroll '+s.value;case'SWIPE':return 'Swipe '+s.value;case'BACK':return 'Press Back';case'WAIT':return 'Wait '+s.value+' ms';case'SUBMIT':return 'Press Enter / Search';case'OPEN_URL':return 'Open '+s.value;case'WEB_SEARCH':return 'Search the web for "'+s.value+'"'}return s.type}
-const LABEL={IF:'If',ELSE:'Else',END_IF:'End if',LOOP:'Repeat',END_LOOP:'End repeat',END:'End',SET_VAR:'Set variable',LAUNCH:'Launch app',TAP:'Tap',LONG_PRESS:'Long-press',SET_TEXT:'Set text',SCROLL:'Scroll',SWIPE:'Swipe',BACK:'Back',WAIT:'Wait',SUBMIT:'Enter / Search',OPEN_URL:'Open URL',WEB_SEARCH:'Web search'};
+function sdesc(s){switch(s.type){case'LAUNCH':return 'Launch '+s.value;case'TAP':return 'Tap '+tdesc(s.target);case'LONG_PRESS':return 'Long-press '+tdesc(s.target);case'HOLD':return 'Hold '+tdesc(s.target);case'SET_TEXT':return 'Type text into '+tdesc(s.target)+' ('+((s.value||'').length)+' chars)';case'ENTER_PIN':return 'Enter saved PIN (offline, encrypted)';case'SCROLL':return 'Scroll '+s.value;case'SWIPE':return 'Swipe '+s.value;case'BACK':return 'Press Back';case'WAIT':return 'Wait '+s.value+' ms';case'WAIT_UNTIL':return 'Wait until "'+s.value+'"';case'SUBMIT':return 'Press Enter / Search';case'OPEN_URL':return 'Open '+s.value;case'WEB_SEARCH':return 'Search the web for "'+s.value+'"';case'GLOBAL':return 'System: '+s.value;case'SYSTEM':return 'Setting: '+s.value}return s.type}
+const LABEL={LAUNCH:'Launch app',TAP:'Tap',LONG_PRESS:'Long-press',HOLD:'Hold',SET_TEXT:'Set text',ENTER_PIN:'Enter saved PIN',SCROLL:'Scroll',SWIPE:'Swipe',BACK:'Back',WAIT:'Wait',WAIT_UNTIL:'Wait until',SUBMIT:'Enter / Search',OPEN_URL:'Open URL',WEB_SEARCH:'Web search',GLOBAL:'System action',SYSTEM:'System setting',IF:'If',ELSE:'Else',END_IF:'End if',LOOP:'Repeat',END_LOOP:'End repeat',END:'End',SET_VAR:'Set variable'};
 const RISKY=['delete','remove','send','pay','purchase','buy','uninstall','clear data','clear storage','transfer'];
 function risky(name,steps){const h=[name].concat(steps.map(s=>[s.value,s.target&&s.target.text,s.target&&s.target.contentDesc].filter(Boolean).join(' '))).join(' ').toLowerCase();return RISKY.filter(w=>new RegExp('\\b'+w.replace(/ /g,'\\s')).test(h))}
 
@@ -989,7 +989,7 @@ function appCard(ap){
      +(showCt?'<span class="albl">Contacts · “Vani, call mom”</span>'
      +S.aliases.map(c=>'<div class="ctrow"><div>“'+esc(c.alias)+'” → '+esc(c.contactName)+'<div class="mut">'+esc(c.number)+'</div></div><button class="chip" data-a="delAlias" data-al="'+esc(c.alias)+'" aria-label="Delete shortcut">'+ic('x')+'</button></div>').join('')
      +'<input class="f" data-in="ctq" placeholder="Search device contacts"><input class="f" data-in="cta" placeholder="Spoken name, e.g. mom (default: contact name)" style="display:none"><div class="ctres"></div>':'')
-     +'<div class="row"><button class="btn sp dl" data-a="newAct" data-p="'+esc(p)+'" data-ai="1"><span>'+ic('spark')+' Describe it</span><small>Gemini builds the steps</small></button><button class="btn g sp dl" data-a="rec" data-p="'+esc(p)+'"><span>'+ic('rec')+' Record</span><small>Teach it by doing</small></button></div>'
+     +'<div class="row"><button class="btn sp dl" data-a="newAct" data-p="'+esc(p)+'" data-adv="1"><span>'+ic('plus')+' Add task</span><small>Build steps by hand</small></button><button class="btn g sp dl" data-a="newAct" data-p="'+esc(p)+'" data-ai="1"><span>'+ic('spark')+' Describe it</span><small>Gemini builds</small></button><button class="btn g sp dl" data-a="rec" data-p="'+esc(p)+'"><span>'+ic('rec')+' Record</span><small>Teach by doing</small></button></div>'
      +'<button class="btn d" data-a="rm" data-p="'+esc(p)+'">'+ic('trash')+' '+(S.rm===p?'Tap again to remove '+esc(ap.label)+' and its actions':'Remove')+'</button></div>';
   }
   return '<div class="card acard '+(open?'open':'')+'"><button class="ahead" data-a="togApp" data-p="'+esc(p)+'">'+appIcon(p)+'<span class="sp"><b>'+esc(ap.label)+'</b><span class="mono">'+esc(p)+'</span></span><span class="chip cnt">'+acts.length+'</span><span class="chev">'+ic('chev')+'</span></button>'+body+'</div>';
@@ -1029,9 +1029,9 @@ function renderEditor(){
   edReady();
 }
 function stepCard(s,i){
-  const t=s.target||{},tg=['TAP','LONG_PRESS','SET_TEXT'].includes(s.type),val=['LAUNCH','SET_TEXT','SCROLL','SWIPE','WAIT','OPEN_URL','WEB_SEARCH','IF','LOOP','SET_VAR'].includes(s.type);
-  const vl={LAUNCH:'Package',SET_TEXT:'Text (use {name} for inputs)',SCROLL:'up / down / left / right',SWIPE:'up / down / left / right',WAIT:'Milliseconds',IF:'Screen text, !text (not on screen) or name=value',LOOP:'Number of times',SET_VAR:'name=value',OPEN_URL:'Web address',WEB_SEARCH:'Search query (use {name} for inputs)'}[s.type];
-  return '<div class="stepc"><div class="row"><b class="sp">'+(i+1)+'. '+LABEL[s.type]+'</b><button class="chip" data-a="stUp" data-i="'+i+'" aria-label="Move up">'+ic('up')+'</button><button class="chip" data-a="stDn" data-i="'+i+'" aria-label="Move down">'+ic('down')+'</button><button class="chip" data-a="stDel" data-i="'+i+'" aria-label="Delete step">'+ic('trash')+'</button></div>'
+  const t=s.target||{},tg=['TAP','LONG_PRESS','HOLD','SET_TEXT'].includes(s.type),val=['LAUNCH','SET_TEXT','SCROLL','SWIPE','WAIT','WAIT_UNTIL','OPEN_URL','WEB_SEARCH','GLOBAL','SYSTEM','IF','LOOP','SET_VAR'].includes(s.type);
+  const vl={LAUNCH:'Package',SET_TEXT:'Text (use {name} for inputs)',SCROLL:'up / down / left / right',SWIPE:'up / down / left / right',WAIT:'Milliseconds',WAIT_UNTIL:'Text to wait for, or settled',GLOBAL:'home / back / recents / screenshot',SYSTEM:'key=value, e.g. brightness=50',IF:'Screen text, !text (not on screen) or name=value',LOOP:'Number of times',SET_VAR:'name=value',OPEN_URL:'Web address',WEB_SEARCH:'Search query (use {name} for inputs)'}[s.type];
+  return '<div class="stepc"><div class="row"><b class="sp">'+(i+1)+'. '+(LABEL[s.type]||s.type)+'</b><button class="chip" data-a="stUp" data-i="'+i+'" aria-label="Move up">'+ic('up')+'</button><button class="chip" data-a="stDn" data-i="'+i+'" aria-label="Move down">'+ic('down')+'</button><button class="chip" data-a="stDel" data-i="'+i+'" aria-label="Delete step">'+ic('trash')+'</button></div>'
    +'<div class="sdesc" id="sd'+i+'">'+esc(sdesc(s))+'</div>'
    +(tg?'<input class="f" data-in="stf" data-i="'+i+'" data-f="viewId" placeholder="View id (com.app:id/send)" value="'+esc(t.viewId||'')+'"><input class="f" data-in="stf" data-i="'+i+'" data-f="text" placeholder="Text on element" value="'+esc(t.text||'')+'"><input class="f" data-in="stf" data-i="'+i+'" data-f="contentDesc" placeholder="Content description" value="'+esc(t.contentDesc||'')+'">':'')
    +(val?'<input class="f" data-in="stf" data-i="'+i+'" data-f="value" placeholder="'+vl+'" value="'+esc(s.value||'')+'">':'')
@@ -1189,7 +1189,15 @@ function renderSettings(){
       +(S.actions.length?S.actions.map(x=>'<div class="mut"><span class="mono">'+esc(x.name)+'</span></div>').join(''):'<div class="mut">No actions yet. Create one in the Actions tab.</div>')
       +'<div class="mut">Actions with missing inputs or risky steps still wait for your approval in the app.</div>');
     h+=sec('Permissions','shield','<span class="pmh">Core</span>'+core.map(prow).join('')+'<span class="pmh">When a feature needs it</span>'+od.map(prow).join('')+'<div class="mut">SMS, call log, media, camera, location, nearby devices, calendar, notification access, Do Not Disturb, system settings, usage access and exact alarms are not requested because this version has no feature that uses them.</div>');
-  h+=sec('Safety','shield',trow('Confirm risky actions','Delete, send, pay, uninstall, clear data','confirmRisky',p.confirmRisky)+'<div class="mut">Screen text and notifications are only ever treated as data, never as instructions for the AI. Typed passwords are never recorded or logged.</div>');
+  h+=sec('Safety','shield',trow('Auto-enter PIN & skip pay prompts','Never ask again on PIN/UPI/payment screens and automatically enter your saved PIN (works offline in saved tasks too). Also saved whenever you tell Vani by voice.','autoPinPay',!!p.autoPinPay)
+    +'<span class="albl">Saved PIN / password (encrypted on phone)</span>'
+    +'<div class="mut">'+(p.hasSavedPin?'PIN/password is saved (encrypted) and ready for offline tasks & UPI/PIN prompts.':'No PIN saved yet. Save one here or say "my pin is …".')+'</div>'
+    +'<div class="row"><input class="f sp" id="pinIn" type="password" inputmode="numeric" placeholder="'+(p.hasSavedPin?'Saved · enter new PIN to replace':'Enter PIN or password')+'"><button class="chip p" data-a="savePin">Save</button>'+(p.hasSavedPin?'<button class="chip" data-a="clearPin">Clear</button>':'')+'</div>'
+    +'<span class="albl">Remembered rules (permanent until changed)</span>'
+    +((p.userRules&&p.userRules.length)?p.userRules.map((r,idx)=>'<div class="row"><span class="sp" style="font-size:12px">'+esc(r)+'</span><button class="chip" data-a="delRule" data-r="'+esc(r)+'" aria-label="Forget rule">×</button></div>').join(''):'<div class="mut">No custom rules yet. Tell Vani "remember that …" or add one below.</div>')
+    +'<div class="row"><input class="f sp" id="ruleIn" placeholder="e.g. Never ask before checking balance"><button class="chip p" data-a="addRule">Add</button></div>'
+    +trow('Confirm risky actions','Delete, send, pay, uninstall, clear data','confirmRisky',p.confirmRisky)
+    +'<div class="mut">Screen text and notifications are only ever treated as data, never as instructions for the AI. Typed passwords are never recorded or logged.</div>');
   h+=sec('AI Patch','spark','<div class="mut">Open the self-patch workspace: live HTML preview of the repo (sandbox or this app’s UI), paste an AI patch, stage it, then push to GitHub and build a new APK. GitHub repo, branch and token are under CFG on that page.</div><button class="btn" data-a="openPatch">'+ic('spark')+' Open AI Patch</button>');
   h+=sec('Data','folder','<div class="row"><button class="chip sp" data-a="export">Export JSON</button><button class="chip sp" data-a="import">Import JSON</button></div><div class="mut">Versioned export (version 1) of apps, actions and contact shortcuts. API keys are never exported.</div><button class="chip" data-a="clearRuns">Clear history</button>');
   h+=sec('About &amp; UI','info','<div class="mut">Version '+esc(S.ver)+' · '+(S.flavorAll?'personal flavor (QUERY_ALL_PACKAGES; not allowed on Google Play)':'play flavor (launcher apps only)')+'</div>'
@@ -1386,11 +1394,11 @@ function insWords(c){return String(c.say||'').split(',').map(s=>s.trim()).filter
 function insAppOk(c){const r=String(c.run||'').toLowerCase().trim();return r.startsWith('open ')&&S.apps.some(a=>a.label.toLowerCase().replace(/\s+/g,'')===r.slice(5).replace(/\s+/g,''))}
 function insRow(c,i){
   const w=insWords(c),o=INS_OPEN.has(i),bad=c.ok===false&&!insAppOk(c);
-  let h='<div class="icr'+(o?' open':'')+(c.on?'':' off')+'"><div class="ich" data-a="insOpen" data-i="'+i+'"><b>'+esc(c.name||c.run)+'</b>'+(bad?'<span class="bad">?</span>':'')+'<span class="mut sp">'+esc(c.name&&c.name!==c.run?c.run+' · '+w.join(', '):w.join(', '))+'</span><button class="chip'+(c.on?' p':'')+'" data-a="insTog" data-i="'+i+'">'+(c.on?'On':'Off')+'</button></div>';
+  let h='<div class="icr'+(o?' open':'')+(c.on?'':' off')+'" data-ir="'+i+'"><div class="ich" data-a="insOpen" data-i="'+i+'"><b id="inb'+i+'">'+esc(c.name||c.run)+'</b>'+(bad?'<span class="bad" id="inq'+i+'">?</span>':'<span class="bad" id="inq'+i+'" style="display:none">?</span>')+'<span class="mut sp" id="ins'+i+'">'+esc(c.name&&c.name!==c.run?c.run+' · '+w.join(', '):w.join(', '))+'</span><button class="chip'+(c.on?' p':'')+'" data-a="insTog" data-i="'+i+'">'+(c.on?'On':'Off')+'</button></div>';
   if(o){
     h+='<div class="icb"><span class="mut">Name</span><input class="f" data-in="insName" data-i="'+i+'" value="'+esc(c.name||'')+'" placeholder="Name, e.g. app 1">'
-     +'<span class="mut">Runs (command)</span><input class="f" data-in="insRun" data-i="'+i+'" value="'+esc(c.run)+'" autocapitalize="off">'
-     +(bad?'<div class="bad">Not recognised. Use a built-in command, or open followed by an app name from the Tasks page.</div>':'')
+     +'<span class="mut">Runs (command, open &lt;app&gt;, or saved task name)</span><input class="f" data-in="insRun" data-i="'+i+'" value="'+esc(c.run)+'" autocapitalize="off">'
+     +(bad?'<div class="bad" id="inm'+i+'">Not recognised. Use a built-in command, open &lt;app&gt;, or an exact saved task name.</div>':'<div class="bad" id="inm'+i+'" style="display:none"></div>')
      +'<span class="mut">Phonetic words (what you say, or how it may be heard)</span><div class="icw">'+(w.map((x,j)=>'<span class="chip">'+esc(x)+'<button class="icx" data-a="insWDel" data-i="'+i+'" data-j="'+j+'" aria-label="Remove word">×</button></span>').join('')||'<span class="mut">None yet</span>')+'</div>'
      +'<div class="row"><input class="f sp" id="insw'+i+'" placeholder="Add word(s), comma separated" autocapitalize="off"><button class="chip p" data-a="insWAdd" data-i="'+i+'">Add</button></div>'
      +'<div class="row"><button class="chip" data-a="insDel" data-i="'+i+'">'+ic('trash')+' Delete control</button></div></div>';
@@ -1418,12 +1426,35 @@ function insLegacy(){
     +'<div class="card"><input class="f" id="insNewSay" placeholder="When I say, e.g. light"><input class="f" id="insNewRun" placeholder="Run, e.g. flashlight on"><button class="btn" data-a="insAdd">Add control</button></div>'
     +'<button class="chip" data-a="insReset">Reset to defaults</button>';
 }
-let INS_RST=false;
+let INS_RST=false,INS_SEQ=0,INS_T=0;
 try{native('instantGet').then(r=>{if(r){INS=r;INS.apps=true;try{renderSettings()}catch(e){}}}).catch(()=>{})}catch(e){}
-async function saveIns(redraw){
-  INS.apps=true;
-  try{const r=await native('instantSet',INS);if(r){INS=r;INS.apps=true}if(redraw)renderIns();try{renderSettings()}catch(e){}}catch(e){fail(e)}
+function syncInsRow(i){
+  const c=INS.list[i];if(!c)return;
+  const w=insWords(c),b=$('inb'+i),s=$('ins'+i);
+  if(b)b.textContent=c.name||c.run;
+  if(s)s.textContent=c.name&&c.name!==c.run?c.run+' · '+w.join(', '):w.join(', ');
 }
+async function saveIns(redraw,msg){
+  clearTimeout(INS_T);INS.apps=true;
+  const seq=++INS_SEQ;
+  const payload=JSON.parse(JSON.stringify(INS));
+  try{
+    const r=await native('instantSet',payload);
+    if(seq!==INS_SEQ)return;
+    if(r){INS=r;INS.apps=true}
+    if(redraw)renderIns();
+    else{
+      INS.list.forEach((c,i)=>{
+        const bad=c.ok===false&&!insAppOk(c),q=$('inq'+i),m=$('inm'+i);
+        if(q)q.style.display=bad?'':'none';
+        if(m){m.style.display=bad?'':'none';if(bad)m.textContent='Not recognised. Use a built-in command, open <app>, or an exact saved task name.'}
+      });
+    }
+    try{renderSettings()}catch(e){}
+    if(msg)toast(msg);
+  }catch(e){fail(e)}
+}
+function saveInsSoon(){clearTimeout(INS_T);INS_T=setTimeout(()=>saveIns(false),240)}
 /* ---------- actions (click delegation) ---------- */
 const ACT={
   actTab(d){actPg(d.id)},
@@ -1431,11 +1462,11 @@ const ACT={
   insChain(){INS.chain=!INS.chain;saveIns(true)},
   insApps(){INS.apps=!INS.apps;saveIns(true)},
   insTog(d){const c=INS.list[+d.i];c.on=!c.on;saveIns(true)},
-  insDel(d){INS.list.splice(+d.i,1);INS_OPEN=new Set();saveIns(true)},
+  insDel(d){INS.list.splice(+d.i,1);INS_OPEN=new Set();saveIns(true,'Control deleted')},
   insOpen(d){const i=+d.i;INS_OPEN.has(i)?INS_OPEN.delete(i):INS_OPEN.add(i);insList()},
-  insWAdd(d){const i=+d.i,el=$('insw'+i),c=INS.list[i];if(!el||!c)return;const add=el.value.split(',').map(s=>s.trim()).filter(Boolean);if(!add.length)return;const w=insWords(c);add.forEach(x=>{if(!w.some(y=>y.toLowerCase()===x.toLowerCase()))w.push(x)});c.say=w.join(', ');INS_OPEN.add(i);saveIns(true)},
+  insWAdd(d){const i=+d.i,el=$('insw'+i),c=INS.list[i];if(!el||!c)return;const add=el.value.split(',').map(s=>s.trim()).filter(Boolean);if(!add.length)return;const w=insWords(c);add.forEach(x=>{if(!w.some(y=>y.toLowerCase()===x.toLowerCase()))w.push(x)});c.say=w.join(', ');INS_OPEN.add(i);saveIns(true,'Word added')},
   insWDel(d){const i=+d.i,c=INS.list[i];if(!c)return;const w=insWords(c);w.splice(+d.j,1);c.say=w.join(', ');INS_OPEN.add(i);saveIns(true)},
-  insAdd(){const name=$('insNewName').value.trim(),run=$('insNewRun').value.trim().toLowerCase(),w=$('insNewSay').value.split(',').map(s=>s.trim()).filter(Boolean);if(!run)return toast('Enter what it should run');if(name&&!w.some(x=>x.toLowerCase()===name.toLowerCase()))w.unshift(name);if(!w.length)w.push(run);INS.list.push({name,say:w.join(', '),run,on:true});INS_OPEN.add(INS.list.length-1);saveIns(true)},
+  insAdd(){const name=$('insNewName').value.trim(),run=$('insNewRun').value.trim().toLowerCase(),w=$('insNewSay').value.split(',').map(s=>s.trim()).filter(Boolean);if(!run)return toast('Enter what it should run');if(name&&!w.some(x=>x.toLowerCase()===name.toLowerCase()))w.unshift(name);if(!w.length)w.push(run);INS.list.unshift({name,say:w.join(', '),run,on:true});INS_Q='';INS_OPEN=new Set([0]);saveIns(true,'Control saved')},
   async insReset(){if(!INS_RST){INS_RST=true;renderIns();setTimeout(()=>{if(INS_RST){INS_RST=false;renderIns()}},3500);return}INS_RST=false;try{const r=await native('instantSet',{reset:true});if(r)INS=r;INS.apps=true;INS_OPEN=new Set();renderIns();try{renderSettings()}catch(e){}}catch(e){fail(e)}},
   mic(){native('listen').catch(fail)},
   openPatch(){native('openPatch').catch(fail)},
@@ -1448,23 +1479,23 @@ const ACT={
   togApp(d){S.open.has(d.p)?S.open.delete(d.p):S.open.add(d.p);renderApps()},
   async rm(d){if(S.rm!==d.p){S.rm=d.p;renderApps();setTimeout(()=>{if(S.rm===d.p){S.rm=null;renderApps()}},3500);return}S.rm=null;await native('removeApp',{p:d.p}).catch(fail);S.open.delete(d.p);reload()},
   openAct(d){openAct(d.id)},closeSheet(){closeSheet()},
-  editAct(d){const x=S.actions.find(a=>a.id==d.id);ED={p:x.packageName,id:x.id,name:x.name,steps:JSON.parse(JSON.stringify(x.steps)),phrases:x.phrases||[],rec:false};renderEditor()},
+  editAct(d){const x=S.actions.find(a=>a.id==d.id);if(!x)return;ED={p:x.packageName,id:x.id,name:x.name,steps:JSON.parse(JSON.stringify(x.steps)),phrases:x.phrases||[],rec:false,adv:true};renderEditor()},
   async runAct(d){
-    const x=S.actions.find(a=>a.id==d.id),inp=runInputs(),rw=S.prefs.confirmRisky?risky(x.name,x.steps):[];
+    const x=S.actions.find(a=>a.id==d.id),inp=runInputs(),rw=(S.prefs.confirmRisky&&!S.prefs.autoPinPay)?risky(x.name,x.steps):[];
     if(Object.values(inp).some(v=>!v))return;
     if(rw.length&&!S.armed){S.armed=true;$('sRun').textContent='Tap again to confirm';return}
     closeSheet();tab('home');native('run',{title:x.name,steps:x.steps,inputs:inp}).catch(fail);
   },
-  newAct(d){ED={p:d.p,id:0,name:'',steps:[],phrases:[],rec:false,ai:'',aiMsg:''};renderEditor();if(d.ai){const q=document.querySelector('[data-in=aiq]');q&&q.focus()}},
-  addStep(d){const t=d.t,ap=ED.p;ED.steps.push(t==='LAUNCH'?{type:t,value:ap,timeoutMs:5000,retries:1}:t==='SCROLL'||t==='SWIPE'?{type:t,value:'down',timeoutMs:5000,retries:1}:t==='WAIT'?{type:t,value:'1000',timeoutMs:5000,retries:1}:t==='IF'?{type:t,value:'text',timeoutMs:5000,retries:1}:t==='LOOP'?{type:t,value:'3',timeoutMs:5000,retries:1}:t==='SET_VAR'?{type:t,value:'name=value',timeoutMs:5000,retries:1}:t==='ELSE'||t==='END_IF'||t==='END_LOOP'||t==='END'?{type:t,timeoutMs:5000,retries:1}:t==='BACK'||t==='SUBMIT'?{type:t,timeoutMs:5000,retries:1}:t==='OPEN_URL'?{type:t,value:'https://',timeoutMs:5000,retries:1}:t==='WEB_SEARCH'?{type:t,value:'',timeoutMs:5000,retries:1}:{type:t,target:{text:''},timeoutMs:5000,retries:1});const y=$('shb').scrollTop;renderEditor();$('shb').scrollTop=y},
+  newAct(d){ED={p:d.p,id:0,name:'',steps:[],phrases:[],rec:false,adv:!!d.adv,ai:'',aiMsg:''};renderEditor();if(d.ai){const q=document.querySelector('[data-in=aiq]');q&&q.focus()}},
+  addStep(d){const t=d.t,ap=ED.p;ED.steps.push(t==='LAUNCH'?{type:t,value:ap,timeoutMs:5000,retries:1}:t==='ENTER_PIN'?{type:t,timeoutMs:6000,retries:0}:t==='SCROLL'||t==='SWIPE'?{type:t,value:'down',timeoutMs:5000,retries:1}:t==='WAIT'?{type:t,value:'1000',timeoutMs:5000,retries:1}:t==='WAIT_UNTIL'?{type:t,value:'settled',timeoutMs:6000,retries:0}:t==='GLOBAL'?{type:t,value:'back',timeoutMs:5000,retries:0}:t==='SYSTEM'?{type:t,value:'brightness=50',timeoutMs:5000,retries:0}:t==='IF'?{type:t,value:'text',timeoutMs:5000,retries:1}:t==='LOOP'?{type:t,value:'3',timeoutMs:5000,retries:1}:t==='SET_VAR'?{type:t,value:'name=value',timeoutMs:5000,retries:1}:t==='ELSE'||t==='END_IF'||t==='END_LOOP'||t==='END'?{type:t,timeoutMs:5000,retries:1}:t==='BACK'||t==='SUBMIT'?{type:t,timeoutMs:5000,retries:1}:t==='OPEN_URL'?{type:t,value:'https://',timeoutMs:5000,retries:1}:t==='WEB_SEARCH'?{type:t,value:'',timeoutMs:5000,retries:1}:{type:t,target:{text:''},timeoutMs:5000,retries:1});const y=$('shb').scrollTop;renderEditor();$('shb').scrollTop=y},
   stUp(d){const i=+d.i;if(i>0){[ED.steps[i-1],ED.steps[i]]=[ED.steps[i],ED.steps[i-1]];renderEditor()}},
   stDn(d){const i=+d.i;if(i<ED.steps.length-1){[ED.steps[i+1],ED.steps[i]]=[ED.steps[i],ED.steps[i+1]];renderEditor()}},
   stDel(d){ED.steps.splice(+d.i,1);renderEditor()},
   async stTest(d){const i=+d.i,o=$('tr'+i);o.textContent='Testing…';try{const r=await native('testStep',{step:cleanSteps([ED.steps[i]])[0]});o.className='mut sp '+(String(r).startsWith('OK')?'ok':'bad');o.textContent=r}catch(e){o.className='mut sp bad';o.textContent=e.message}},
   togAdv(){ED.adv=!ED.adv;renderEditor()},
-  async delAct(d){await native('deleteAction',{id:+d.id}).catch(fail);closeSheet();reload()},
+  async delAct(d){try{await native('deleteAction',{id:+d.id});closeSheet();await reload();toast('Action deleted')}catch(e){fail(e)}},
   async aiDraft(){const m=$('aiMsg');if(!(ED.ai||'').trim()){m.textContent='Describe what it should do first.';return}m.textContent='Thinking…';try{ED.steps=await native('draft',{p:ED.p,text:ED.ai});if(!ED.name.trim())ED.name=ED.ai.trim().replace(/\s+/g,' ').slice(0,40);ED.aiMsg='Done. Check the steps, then Save.';renderEditor()}catch(e){m.textContent=e.message}},
-  async saveEd(){const e=ED;await native('saveAction',{action:{id:e.id,packageName:e.p,name:e.name.trim(),steps:cleanSteps(e.steps),phrases:e.phrases||[]}}).catch(fail);closeSheet();reload()},
+  async saveEd(){const e=ED;if(!e)return;try{await native('saveAction',{action:{id:e.id,packageName:e.p,name:e.name.trim(),steps:cleanSteps(e.steps),phrases:e.phrases||[]}});closeSheet();await reload();toast('Task saved')}catch(err){fail(err)}},
   pick(){openPick()},openPick(){openPick()},
   async pickApp(d){const n=await native('addApp',{p:d.p,label:d.l,manual:false}).catch(fail);closeSheet();S.open.add(d.p);reload()},
   async addPkg(){const p=$('pkg').value.trim();if(!p.includes('.'))return toast('Enter a full package name, e.g. com.example.app');const n=await native('addApp',{p,label:p.split('.').pop().replace(/^./,c=>c.toUpperCase()),manual:true}).catch(fail);if(n)toast(n);closeSheet();S.open.add(p);reload()},
@@ -1498,6 +1529,10 @@ const ACT={
   async model(d){S.prefs=await native('setPref',{key:'model',value:d.id}).catch(e=>{fail(e);return S.prefs});S.dd=false;renderSettings()},
   async savePico(){if(!S.picoDraft.trim())return toast('Paste your AccessKey first');S.prefs=await native('savePico',{key:S.picoDraft}).catch(e=>{fail(e);return S.prefs});S.picoDraft='';toast('AccessKey saved (encrypted).');renderSettings()},
   ppn(){native('importPpn').catch(fail)},assist(){native('openAssistantSettings').catch(fail)},export(){native('export').catch(fail)},import(){native('import').catch(fail)},
+  async savePin(){const el=$('pinIn'),v=(el&&el.value||'').trim();if(!v)return toast('Enter a PIN or password first');try{S.prefs=await native('savePin',{pin:v});renderSettings();toast('PIN saved (encrypted)')}catch(e){fail(e)}},
+  async clearPin(){try{S.prefs=await native('clearPin');renderSettings();toast('Saved PIN cleared')}catch(e){fail(e)}},
+  async addRule(){const el=$('ruleIn'),v=(el&&el.value||'').trim();if(!v)return toast('Type a rule first');try{S.prefs=await native('addRule',{rule:v});renderSettings();toast('Rule remembered')}catch(e){fail(e)}},
+  async delRule(d){try{S.prefs=await native('deleteRule',{rule:d.r});renderSettings();toast('Rule forgotten')}catch(e){fail(e)}},
   async clearRuns(){await native('clearRuns').catch(fail);reload()},
   async perm(d){native('requestPerm',{id:d.id}).catch(fail)},
   reloadUi(){native('reloadUi').catch(fail)},async resetUi(){await native('resetUi').catch(fail)}
@@ -1506,9 +1541,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t
 /* ---------- input delegation ---------- */
 let ctT=0;
 const INP={
-  insSay(t){INS.list[+t.dataset.i].say=t.value;saveIns(false)},
-  insName(t){INS.list[+t.dataset.i].name=t.value;saveIns(false)},
-  insRun(t){INS.list[+t.dataset.i].run=t.value.toLowerCase();saveIns(false)},
+  insSay(t){const i=+t.dataset.i;INS.list[i].say=t.value;syncInsRow(i);saveInsSoon()},
+  insName(t){const i=+t.dataset.i;INS.list[i].name=t.value;syncInsRow(i);saveInsSoon()},
+  insRun(t){const i=+t.dataset.i;INS.list[i].run=t.value.toLowerCase();syncInsRow(i);saveInsSoon()},
   insQ(t){INS_Q=t.value;insList()},
   edph(t){ED.phrases=t.value.split(',').map(s=>s.trim()).filter(Boolean)},
   aq(t){S.q=t.value;renderApps();if(S.q.trim()&&!pickList.length&&!pickLoading){pickLoading=true;native('installed').then(l=>{pickList=l;renderApps()}).catch(()=>{}).then(()=>{pickLoading=false})}},

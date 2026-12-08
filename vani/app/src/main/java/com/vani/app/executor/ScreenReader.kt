@@ -47,8 +47,6 @@ object ScreenReader {
     private fun isLoaderNode(n: UiNode, cls: String): Boolean {
         if (cls.contains("Seek", true) || cls.contains("Slider", true)) return false
         if (cls.contains("ProgressBar", true)) return true
-        val id = n.viewId?.substringAfter(":id/").orEmpty()
-        if (id.equals("progress", true) || id.contains("loading", true) || id.contains("spinner", true)) return true
         if (!n.editable && !n.clickable) {
             val l = own(n).lowercase()
             if (l == "loading" || l == "loading..." || l == "please wait" || l == "please wait..." || l == "searching..." || l == "fetching...") return true
@@ -121,7 +119,6 @@ object ScreenReader {
                     if (visited++ > MAX_VISIT) return
                     val cls = n.className?.substringAfterLast('.') ?: ""
                     if (cls.contains("WebView", true)) webFound = true
-                    if (isLoaderNode(n, cls)) loaderFound = true
                     var label = own(n)
                     val isImg = cls.contains("Image")
                     val interactive = n.clickable || n.longClickable || n.editable || n.scrollable || n.checked != null
@@ -132,6 +129,7 @@ object ScreenReader {
                     }
                     val rawB = n.bounds
                     val onScreen = rawB.r > rawB.l && rawB.b > rawB.t && rawB.r > 0 && rawB.l < w && rawB.b > 0 && rawB.t < h
+                    if (onScreen && isLoaderNode(n, cls)) loaderFound = true
                     val b = if (onScreen) rawB.clip(w, h) else rawB
                     val dupKey = if (!n.editable && label.isNotEmpty()) "${b.l / 4},${b.t / 4},${b.r / 4},${b.b / 4}|${label.lowercase()}" else null
                     val skipDup = dupKey != null && !seen.add(dupKey)
@@ -158,6 +156,10 @@ object ScreenReader {
                             if (shown.isNotEmpty()) sb.append(" \"$shown\"")
                             if (!id.isNullOrBlank()) sb.append(" id=$id")
                             sb.append(" @$nx,$ny")
+                            val showSize = (isImg && b.area >= 12000) || (webFound && b.area >= 30000 && b.area < (w.toLong() * h.toLong() * 0.80).toLong())
+                            if (showSize) {
+                                sb.append(" %.2fx%.2f".format((b.r - b.l).toFloat() / w, (b.b - b.t).toFloat() / h))
+                            }
                             if (flags.isNotEmpty()) sb.append(" ").append(flags.joinToString(","))
                             sb.append('\n')
                             out += IndexedNode(idx, Target(viewId = n.viewId, text = shown.ifEmpty { null }, contentDesc = n.contentDesc?.takeIf { it.isNotBlank() },

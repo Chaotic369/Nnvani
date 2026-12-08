@@ -39,7 +39,7 @@ class ActionsVm @Inject constructor(val repo: Repo, val controller: Controller, 
     fun runApproved(title: String, steps: List<Step>, inputs: Map<String, String>) = controller.execute(title, steps, inputs)
     suspend fun testStep(step: Step): String {
         val svc = com.vani.app.executor.VaniAccessibilityService.instance ?: return "Accessibility service is off."
-        return try { "OK: " + com.vani.app.executor.StepExecutor(svc.driver()).runStep(step) } catch (e: com.vani.app.executor.StepFailure) { "Failed: " + e.message }
+        return try { "OK: " + com.vani.app.executor.StepExecutor(svc.driver(), secretProvider = { settings.savedPassword() }).runStep(step) } catch (e: com.vani.app.executor.StepFailure) { "Failed: " + e.message }
     }
     /** Ask AI to draft steps for an app/action; returns steps for review, never saves. */
     suspend fun draftWithAi(app: AppDef, actionName: String): Result<List<Step>> = runCatching {
