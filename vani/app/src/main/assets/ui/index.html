@@ -528,6 +528,13 @@ html.tint #bgfx,html.tint::before,html.tint body::before,html.tint body::after{f
 .accpick::-webkit-color-swatch{border:0;border-radius:50%}
 </style><style>
 /* accent picker + accent-driven glow (separate block so it applies even if the block above is cut short) */
+/* one neutral dark palette for chat, home and settings */
+.btn,.chip,.chip.p,.sw.on,#chat .inp button{background:#1e1e1e!important}
+.btn:active,.chip:active,#chat .inp button:active{background:#2a2a2a!important}
+#chat .inp,#chat .inp:focus-within{background:var(--sf)!important}
+#msgs .m.u{background:#1e1e1e!important}
+#home .card,#home [class*=card]{background:var(--sf)!important}
+#home .btn,#home button[id*=live],#home button[class*=live]{background:none!important}
 :root{--ac:#e879f9;--ac2:color-mix(in srgb,var(--ac) 55%,#000);--g1:color-mix(in srgb,var(--ac) 65%,#000)}
 #orb{color:var(--ac)!important;--red:var(--ac)!important}
 #orb .geo{stroke:var(--ac)!important}
