@@ -301,8 +301,8 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
         live.scope.launch {
             val g = try {
                 val (apps, actions, aliases) = app.repo.snapshot()
-                val hints = (apps.map { it.label } + actions.map { it.name } + aliases.flatMap { listOf(it.alias, it.contactName) })
-                    .filter { it.isNotBlank() }.distinct().take(200).joinToString(", ")
+                val hints = (InstantControls.hints(app, emptyList()) + apps.map { it.label } + actions.map { it.name } + aliases.flatMap { listOf(it.alias, it.contactName) })
+                    .filter { it.isNotBlank() }.distinct().take(250).joinToString(", ")
                 withContext(Dispatchers.IO) { app.gemini.transcribe(model, wavOf(pcm), hints) }
             } catch (e: CancellationException) { throw e }
             catch (e: Throwable) { live.addEntry("info", "Gemini transcription failed, using the on-device text.", false); "" }
@@ -331,7 +331,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
             try {
                 delay(150)   // let the wake-word service release the microphone
                 while (isActive) {
-                    if (speaking()) { delay(100); continue }
+                    if (speaking()) { delay(if (InstantControls.noWait(app)) 10L else 100L); continue }
                     val done = CompletableDeferred<Pair<String, String?>>()
                     var lastEvent = System.currentTimeMillis()
                     var shown = false
@@ -348,14 +348,18 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                             live.scope.launch { app.overlay.pushLiveLevel((rms / 10f).coerceIn(0f, 1f)) }
                         }
                     }
+                    speech.pick = { alts -> bestAlt(alts) }
+                    speech.noWait = InstantControls.noWait(app)
+                    speech.early = { t -> val c = forMatch(pretty(t)); c.isNotBlank() && runCatching { InstantControls.find(app, c, app.repo.appsNow())?.waitMs == 0L }.getOrDefault(false) }
+                    speech.bias = runCatching { InstantControls.hints(app, app.repo.snapshot().first.map { it.label }) }.getOrDefault(emptyList())
                     runCatching { speech.start(app.latestPrefs.silenceSec, cb) }
                         .onFailure { done.complete("" to (it.message ?: it.javaClass.simpleName)) }
-                    while (!done.isCompleted && !speaking() && System.currentTimeMillis() - lastEvent < 15_000) delay(60)
+                    while (!done.isCompleted && !speaking() && System.currentTimeMillis() - lastEvent < 15_000) delay(if (speech.noWait) 5L else 20L)
                     if (!done.isCompleted) {   // Vani started talking, or the recogniser stopped responding: drop this round
                         done.complete("" to null)
                         speech.stop()
                         if (shown) live.speechReplace("you", "")
-                        delay(100)
+                        delay(if (speech.noWait) 0L else 100L)
                         continue
                     }
                     val (text, error) = done.await()
@@ -371,13 +375,26 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
                         if (failures >= 5 || error == "Microphone permission is missing.") { live.failLocal(error); break }
                         delay(700L * failures)
                     }
-                    delay(200)
+                    delay(if (speech.noWait) 0L else 60L)
                 }
             } finally {
                 speech.stop()
                 live.micOn.value = false
             }
         }
+    }
+
+    /** The recogniser's first guess, unless a lower-ranked guess is a known command or control word and the first one is not. */
+    private fun bestAlt(alts: List<String>): String {
+        if (alts.size < 2) return alts.firstOrNull().orEmpty()
+        val m = app.repo.matcherNow()
+        val known = app.repo.appsNow()
+        fun isKnown(s: String): Boolean {
+            val c = forMatch(pretty(s))
+            if (c.isBlank()) return false
+            return runCatching { InstantControls.find(app, c, known) != null || (m != null && m.match(c) !is LocalIntent.None) }.getOrDefault(false)
+        }
+        return alts.firstOrNull { isKnown(it) } ?: alts.first()
     }
 
     private suspend fun onSystemText(raw: String) {
@@ -447,6 +464,7 @@ class LocalLive(private val app: VaniApp, private val live: LiveSession) {
     }
 
     private suspend fun turn(userText: String) {
+        system = live.systemText(EXTRA)   // picks up control names and phonetic words edited since the session started
         app.overlay.setLiveMode(OverlayManager.ORB_WORKING); app.overlay.updateLive("Thinking…")
         val intent = app.repo.matcher().match(userText)   // from memory: no database read
         if (intent is LocalIntent.Control || intent is LocalIntent.OpenApp || intent is LocalIntent.CallContact) { dispatch(intent, userText, null); return }   // no Gemini-key read (DataStore + Keystore) before a phone command

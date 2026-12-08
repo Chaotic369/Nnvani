@@ -149,8 +149,12 @@ class Repo(private val ctx: Context, private val dao: VaniDao) {
     suspend fun snapshot() = cache().data
     /** The matcher built from the cached snapshot (one object, reused until something is saved). */
     suspend fun matcher(): IntentMatcher = cache().matcher
+    /** Same matcher without waiting: null until the first load has finished. */
+    fun matcherNow(): IntentMatcher? = cached?.matcher
+    /** The saved apps from memory, empty until the first load has finished. */
+    fun appsNow(): List<AppDef> = cached?.data?.first ?: emptyList()
     /** Loads the cache ahead of the first command. */
-    suspend fun warm() { runCatching { cache() }; runCatching { peopleNow() } }
+    suspend fun warm() { runCatching { cache() }; runCatching { peopleNow() }; runCatching { withContext(Dispatchers.IO) { InstantControls.warmApps(ctx) } } }
 
     /** Live contact search. Needs READ_CONTACTS; returns empty if not granted. */
     fun searchContacts(q: String): List<DeviceContact> {

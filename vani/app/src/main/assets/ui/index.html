@@ -737,7 +737,7 @@ for(var i=0;i<80;i++){var u=Math.random(),rad=inner+u*80,a=Math.random()*Math.PI
 q.strokeStyle=Math.random()>.6?'#e879f9':'#8b74e8';q.lineWidth=1+Math.random()*2.5;
 for(var j=0;j<24;j++){q.globalAlpha=al*Math.sin(Math.PI*(j+.5)/24);q.beginPath();q.arc(256,256,Math.min(rad,254),a+len*j/24,a+len*(j+1)/24);q.stroke()}}
 return c});
-var HP=null,beams=[],DR=-.28,DT=.34,DRV=0,dragId=null;
+var HP=null,beams=[],DR=-.28,DT=.34,DRV=0,dragId=null,WN={cx:0,cy:0,p:[0,1,2,3,4,5,6,7,8].map(function(){return Math.random()*6.283185})};
 function beamPt(h,b,s){var c=Math.cos(.28),n=Math.sin(.28),dx=b.x-h.x,dy=b.y-h.y,u=dx*c-dy*n,v=dx*n+dy*c;
 var r=Math.hypot(u,v)*(1-s),a=Math.atan2(v,u)+2.8*s*s,X=r*Math.cos(a),Y=r*Math.sin(a)*(1-.66*s);
 return [h.x+X*c+Y*n,h.y-X*n+Y*c]}
@@ -754,7 +754,7 @@ function hole(){var o=$('orb').getBoundingClientRect(),r=ph.getBoundingClientRec
 var cx=on?o.left-r.left+o.width/2:W/2,cy=on?o.top-r.top+o.height/2:H*.36,k=on?1:.4;
 HP={x:cx,y:cy,k:k};
 return {x:HP.x,y:HP.y,k:HP.k,R:Math.min(W,H)*.23}}
-function disk(h,front){var s=h.R*6.4;x.save();x.translate(h.x,h.y);x.rotate(DR);x.scale(1,DT);
+function disk(h,front){var s=h.R*6.4;x.save();x.translate(h.x+WN.cx*h.R,h.y+WN.cy*h.R);x.rotate(DR);x.scale(1,DT);
 x.beginPath();x.rect(-s,front?0:-s,s*2,s);x.clip();x.globalAlpha=h.k;
 TX.forEach(function(c,i){x.save();x.rotate(spin*SP[i]);x.drawImage(c,-s/2,-s/2,s,s);x.restore()});
 x.restore()}
@@ -778,9 +778,13 @@ waves.forEach(w=>{w.r+=dt*130;w.a*=Math.exp(-dt/1.4)});waves=waves.filter(w=>w.a
 beams.forEach(function(b){b.p+=dt*1.1});beams=beams.filter(function(b){return b.p<1.17});
 if(dragId===null){
 if(Math.abs(DRV)>.01){DR+=DRV*dt;DRV*=Math.exp(-dt*2.5)}
-var dd=DR+.28;dd-=Math.round(dd/6.283185)*6.283185;
-var rt=1-Math.exp(-dt*.25);
-DR=-.28+dd*(1-rt);DT+=(.34-DT)*rt}
+var wp=WN.p,wr=-.28+.5*Math.sin(t*.13+wp[0])+.3*Math.sin(t*.071+wp[1])+.15*Math.sin(t*.23+wp[2]);
+var wt=.34+.09*Math.sin(t*.097+wp[3])+.05*Math.sin(t*.171+wp[4]);
+var wx=.2*Math.sin(t*.083+wp[5])+.1*Math.sin(t*.151+wp[6]);
+var wy=.13*Math.sin(t*.109+wp[7])+.06*Math.sin(t*.187+wp[8]);
+var dd=DR-wr;dd-=Math.round(dd/6.283185)*6.283185;
+var rt=1-Math.exp(-dt*.9);
+DR=wr+dd*(1-rt);DT+=(wt-DT)*rt;WN.cx+=(wx-WN.cx)*rt;WN.cy+=(wy-WN.cy)*rt}
 paint();turn();requestAnimationFrame(frame)}
 function at(e){const r=ph.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
 function aim(e){T=at(e);if(m.s<.05){m.x=T.x;m.y=T.y}}
@@ -1137,6 +1141,7 @@ function renderSettings(){
     +'<div class="mut">'+(p.liveEngine==='system'?'Android system: your voice is recognised by the phone’s default speech service, so no model files are needed. Depending on the phone, that service may send audio to Google or another provider. The microphone pauses while Vani talks, and some phones play a short sound each time listening restarts.':'Local: your voice is recognised on this phone by sherpa-onnx (no audio is sent anywhere), replies are read by the phone’s text-to-speech, and Gemini is used only as a text brain to choose the tools.')+' Every trigger (wake word, volume keys, floating button, tile, mic tap) uses the engine selected here.</div>'
     +'<button class="btn" data-a="liveBtn">'+ic('mic')+' '+(S.live?'Stop ':'Start ')+(p.liveEngine==='local'?'local':p.liveEngine==='system'?'system':'Gemini')+' live mode</button>'
     +(S.live?'<div class="mut ok">Started '+(p.liveEngine==='local'?'local':p.liveEngine==='system'?'system':'Gemini')+' live mode.</div>':'')
+    +(p.liveEngine==='system'?trow('No wait (system speech)','Removes every wait: no silence timer, no hold before acting, no pause between listens. A command acts the instant the phone recogniser ends the sentence. Fastest, but may cut off long sentences. Applies from the next listen.','noWait',!!p.noWait):'')
     +'<div style="display:'+(p.liveEngine==='system'?'none':'contents')+'"><span class="albl">Speech models (tap one to use it)</span>'
     +((lm.models||[]).length?(lm.models||[]).map(m=>'<div class="row"><button class="chip sp'+(m.id===lm.active?' p':'')+'" data-a="localSelect" data-id="'+esc(m.id)+'">'+esc(m.name)+'</button><button class="chip" data-a="localDelete" data-id="'+esc(m.id)+'">Delete</button></div>').join(''):'<div class="mut">No speech model imported yet.</div>')
     +'<span class="albl">Files of the selected model</span>'+fl

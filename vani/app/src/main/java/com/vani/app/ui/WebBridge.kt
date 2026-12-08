@@ -76,7 +76,7 @@ class WebBridge(private val a: MainActivity) {
                 put("externalTriggers", p.externalTriggers); put("liveModel", p.liveModel)
                 put("overlayOpacity", p.overlayOpacity); put("overlayBg", p.overlayBg); put("overlayText", p.overlayText); put("overlayRadius", p.overlayRadius); put("overlayOrb", p.overlayOrb); put("overlayOutline", p.overlayOutline); put("voiceOutput", p.voiceOutput); put("autoSaveTasks", p.autoSaveTasks); put("accent", p.accent)
                 put("wakeEngine", p.wakeEngine); put("owwThreshold", p.owwThreshold); put("owwReady", WakeControl.owwReady(app))
-                                put("liveEngine", p.liveEngine); put("localSpeak", p.localSpeak); put("localOffline", p.localOffline); put("localTranscribe", p.localTranscribe); put("askBeforeSend", p.askBeforeSend); put("autoReadScreen", p.autoReadScreen); put("searchBrowser", p.searchBrowser); put("localModel", localJson())
+                                put("liveEngine", p.liveEngine); put("noWait", com.vani.app.assistant.InstantControls.noWait(app)); put("localSpeak", p.localSpeak); put("localOffline", p.localOffline); put("localTranscribe", p.localTranscribe); put("askBeforeSend", p.askBeforeSend); put("autoReadScreen", p.autoReadScreen); put("searchBrowser", p.searchBrowser); put("localModel", localJson())
                                 put("liveModels", buildJsonArray { LIVE_MODELS.forEach { (id, d) -> addJsonObject { put("id", id); put("desc", d) } } })
     }
 
@@ -408,6 +408,7 @@ class WebBridge(private val a: MainActivity) {
             "wakeEngine" -> { s.setWakeEngine(v.content); val p = s.prefs.first(); if (p.wakeEnabled) WakeControl.start(a, p.wakeEngine) }
             "owwThreshold" -> s.setOwwThreshold(v.float)
             "liveEngine" -> s.setLiveEngine(v.content)
+            "noWait" -> com.vani.app.assistant.InstantControls.setNoWait(app, v.boolean)
             "localSpeak" -> s.setLocalSpeak(v.boolean)
             "localOffline" -> s.setLocalOffline(v.boolean)
             "localTranscribe" -> s.setLocalTranscribe(v.boolean)

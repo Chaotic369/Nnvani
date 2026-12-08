@@ -2,6 +2,7 @@ package com.vani.app.assistant
 
 import android.content.Context
 import android.content.Intent
+import com.vani.app.VaniApp
 import com.vani.app.data.AppDef
 import com.vani.app.executor.VaniAccessibilityService
 import kotlinx.serialization.json.*
@@ -190,7 +191,7 @@ object InstantControls {
             put("apps", apps)
             put("chain", chain(ctx))
             putJsonArray("list") {
-                rules.forEach { r -> addJsonObject { put("say", r.say); put("run", r.run); put("on", r.on); put("name", r.name); put("ok", LocalControls.match(norm(r.run)) != null) } }
+                rules.forEach { r -> addJsonObject { put("say", r.say); put("run", r.run); put("on", r.on); put("name", r.name); put("ok", LocalControls.match(norm(r.run)) != null || appFor(ctx, r.run, emptyList()) != null) } }
             }
         }
     }
@@ -200,14 +201,15 @@ object InstantControls {
         val (openApps, rules) = load(ctx)
         val c = core(said)
         if (c.isEmpty()) return null
-        val phrases = rules.filter { it.on }.flatMap { r -> r.say.split(',').map { core(it) to r.run } }.filter { it.first.isNotEmpty() }
-        phrases.firstOrNull { it.first == c }?.let { (p, run) ->
+        val phrases = rules.filter { it.on }.flatMap { r -> (r.say.split(',') + r.name).map { core(it) to r.run } }.filter { it.first.isNotEmpty() }
+        val ck = Phonetics.key(c)
+        val found = phrases.firstOrNull { it.first == c }
+            ?: (if (ck.length >= 6) phrases.filter { Phonetics.key(it.first) == ck }.let { same -> if (same.map { it.second }.distinct().size == 1) same.first() else null } else null)
+        found?.let { (p, run) ->
             val w = if (phrases.any { it.first.startsWith("$p ") }) LONGER_WAIT_MS else 0L
             val m = LocalControls.match(norm(run))
             if (m != null) return Hit.Ctl(m, w)
-            val nr = norm(run)
-            val appHit = if (nr.startsWith("open ")) apps.firstOrNull { squash(norm(it.label)) == squash(nr.removePrefix("open ")) } else null
-            return if (appHit != null) Hit.Open(appHit, w) else null
+            appFor(ctx, run, apps)?.let { return Hit.Open(it, w) }
         }
         if (!openApps) return null
         val bare = c.split(' ').dropWhile { it in OPEN_LEAD }.dropLastWhile { it in OPEN_TAIL }.joinToString(" ")
@@ -222,6 +224,69 @@ object InstantControls {
     }
 
     fun chain(ctx: Context): Boolean = prefs(ctx).getBoolean("chain", false)
+
+    /** System speech only: remove every wait (silence windows, hold timers, loop pauses). Kept in its own file so "Reset controls" does not clear it. */
+    fun noWait(ctx: Context): Boolean = ctx.getSharedPreferences("vani_speech", Context.MODE_PRIVATE).getBoolean("nowait", false)
+    fun setNoWait(ctx: Context, v: Boolean) { ctx.getSharedPreferences("vani_speech", Context.MODE_PRIVATE).edit().putBoolean("nowait", v).apply() }
+
+    private val APP_VERBS = setOf("open", "launch", "start")
+    @Volatile private var installedCache: List<AppDef>? = null
+    @Volatile private var installedAt = 0L
+    private val loadingApps = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun loadInstalled(ctx: Context): List<AppDef>? = runCatching {
+        (ctx.applicationContext as? VaniApp)?.repo?.installedApps()?.map { AppDef(it.packageName, it.label) }
+    }.getOrNull()
+
+    /** Fills the installed-app list ahead of the first command. */
+    fun warmApps(ctx: Context) {
+        loadInstalled(ctx)?.let { installedCache = it; installedAt = System.currentTimeMillis() }
+    }
+
+    private fun installed(ctx: Context): List<AppDef> {
+        val c = installedCache
+        if (c == null) { warmApps(ctx); return installedCache ?: emptyList() }
+        if (System.currentTimeMillis() - installedAt > 60_000L && loadingApps.compareAndSet(false, true)) {
+            Thread { try { warmApps(ctx) } finally { loadingApps.set(false) } }.start()
+        }
+        return c
+    }
+
+    /** The app a control like "open chrome" points at: the Tasks apps first, then every installed app; exact name, then a unique sound-alike. */
+    private fun appFor(ctx: Context, run: String, apps: List<AppDef>): AppDef? {
+        val nr = norm(run)
+        if (nr.substringBefore(' ') !in APP_VERBS) return null
+        val q = nr.substringAfter(' ', "").split(' ').dropWhile { it in OPEN_LEAD }.dropLastWhile { it in OPEN_TAIL }.joinToString(" ")
+        if (q.isEmpty()) return null
+        val all = apps + installed(ctx).filter { i -> apps.none { it.packageName == i.packageName } }
+        val k = squash(q)
+        all.firstOrNull { squash(norm(it.label)) == k }?.let { return it }
+        all.firstOrNull { it.packageName == q }?.let { return it }
+        if (q.length >= 4) all.filter { val n = norm(it.label); n.startsWith("$q ") || n.endsWith(" $q") }.singleOrNull()?.let { return it }
+        return all.filter { Phonetics.score(q, it.label) >= 0.88 }.singleOrNull()
+    }
+
+    private fun isCustom(r: Rule): Boolean {
+        val d = DEFAULTS.firstOrNull { it.run == r.run }
+        return d == null || d.say != r.say || r.name.isNotBlank()
+    }
+
+    private fun ruleWords(r: Rule): List<String> = (listOf(r.name) + r.say.split(',')).map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Words the speech recogniser should lean towards: the user's own control words first, then [extra] (app names), then the built-in ones. */
+    fun hints(ctx: Context, extra: List<String>): List<String> {
+        val on = load(ctx).second.filter { it.on }
+        return (on.filter { isCustom(it) }.flatMap { ruleWords(it) } + extra.map { it.trim() } + on.filter { !isCustom(it) }.flatMap { ruleWords(it) })
+            .filter { it.isNotEmpty() }.distinct().take(100)
+    }
+
+    /** Added to the AI's system prompt so it knows the user's own control names and sound-alike words. Empty when nothing was customised. */
+    fun note(ctx: Context): String {
+        val custom = load(ctx).second.filter { it.on && isCustom(it) && ruleWords(it).isNotEmpty() }.take(60)
+        if (custom.isEmpty()) return ""
+        return "\n\nUSER CONTROL WORDS: the user named these commands and listed how the speech recogniser may write them. Treat any of the quoted words as that command: " +
+            custom.joinToString("; ") { r -> ruleWords(r).distinct().joinToString(" / ") { "\"$it\"" } + " = " + r.run }
+    }
 
     sealed interface ChainStep {
         data class Open(val app: AppDef) : ChainStep
@@ -240,7 +305,7 @@ object InstantControls {
     /** The first finished command in [words], with how many words it used. Null: nothing is complete yet. */
     fun next(ctx: Context, words: List<String>, apps: List<AppDef>): Pair<ChainStep, Int>? {
         val (openApps, rules) = load(ctx)
-        val phrases = rules.filter { it.on }.flatMap { r -> r.say.split(',').map { words(it) to r.run } }
+        val phrases = rules.filter { it.on }.flatMap { r -> (r.say.split(',') + r.name).map { words(it) to r.run } }
             .filter { it.first.isNotEmpty() }.sortedByDescending { it.first.size }
         val names = if (openApps) apps.map { it to squash(norm(it.label)) }.filter { it.second.isNotEmpty() } else emptyList()
         for (i in words.indices) {
@@ -264,6 +329,7 @@ object InstantControls {
             }
             phrases.firstOrNull { (p, _) -> i + p.size <= words.size && words.subList(i, i + p.size) == p }?.let { (p, run) ->
                 LocalControls.match(norm(run))?.let { return ChainStep.Ctl(it) to (i + p.size) }
+                appFor(ctx, run, apps)?.let { return ChainStep.Open(it) to (i + p.size) }
             }
         }
         return null
