@@ -23,6 +23,8 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.text.InputType
 import android.text.TextUtils
@@ -43,14 +45,37 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.util.concurrent.Executors
+import java.util.zip.ZipInputStream
 import com.vani.app.BuildConfig
 
 class DevPatchActivity : Activity() {
 
+    private companion object {
+        const val REQ_FILES = 201
+        const val REQ_FOLDER = 202
+        const val REQ_EXPORT = 203
+    }
+
     private lateinit var engine: PatchEngine
     private lateinit var updater: GitHubUpdater
     private lateinit var clipboard: ClipboardManager
+    private lateinit var repos: RepoOps
+    private val repoExec = Executors.newSingleThreadExecutor()
+    private var lastErrorReport = ""
+    private var pendingUpload: UploadTarget? = null
+    private var pendingExport: String? = null
+    private var fullScreen = false
+
+    /** Where picked files go; [switchAfter] opens that repo once they are committed (used by New Repository). */
+    private data class UploadTarget(val repo: String, val branch: String, val switchAfter: Boolean)
+
+    /** The repo this app is built from. Only it gets the "build APK and update" flow. */
+    private val homeRepo: String get() = uiPrefs.getString("home_repo", "") ?: ""
+    private fun onHomeRepo(): Boolean = updater.repo.equals(homeRepo, ignoreCase = true)
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var dp = 1f
@@ -102,6 +127,8 @@ class DevPatchActivity : Activity() {
         dp = resources.displayMetrics.density
         engine = PatchEngine(this)
         updater = GitHubUpdater(this)
+        repos = RepoOps(updater)
+        if (!uiPrefs.contains("home_repo")) uiPrefs.edit().putString("home_repo", updater.repo).apply()
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
         setContentView(buildRootLayout())
@@ -145,6 +172,7 @@ class DevPatchActivity : Activity() {
             super.onDestroy()
             MyAccessibilityService.onEventCallback = null
             mainHandler.removeCallbacksAndMessages(null)
+            repoExec.shutdown()
             removeOverlayBadge()
             if (::previewWeb.isInitialized) {
                 previewWeb.removeJavascriptInterface("NativeBridge")
@@ -621,6 +649,35 @@ class DevPatchActivity : Activity() {
                     mainHandler.post { doStep2Chunks(ins) }
                 }
 
+                // ---- Repositories, branches, uploads, actions ----
+                /** Runs one repo action in the background and answers through window.onRepoReply(id, json). */
+                @JavascriptInterface
+                fun repoCall(id: String, action: String, argsJson: String) {
+                    mainHandler.post { doRepoCall(id, action, argsJson) }
+                }
+
+                @JavascriptInterface
+                fun copyRepair() {
+                    mainHandler.post {
+                        if (lastErrorReport.isEmpty()) {
+                            flash("NOTHING TO REPAIR", "No rejected patch yet", "warn", 2200)
+                        } else {
+                            copyText(lastErrorReport)
+                            flash("REPAIR PROMPT COPIED", "Paste it to the AI", "info", 2200)
+                        }
+                    }
+                }
+
+                @JavascriptInterface
+                fun toggleFullScreen() {
+                    mainHandler.post { doToggleFullScreen() }
+                }
+
+                @JavascriptInterface
+                fun exportFile(path: String) {
+                    mainHandler.post { startExport(path) }
+                }
+
                 // ---- File View / Code View ----
                 /** JSON array of {path, dirty} for every file in the workspace. */
                 @JavascriptInterface
@@ -1060,6 +1117,7 @@ class DevPatchActivity : Activity() {
         } else if (r.noop) {
             flash("NO CHANGES", r.error, "warn", 2400)
         } else {
+            lastErrorReport = r.report
             if (autoMode && r.report.isNotEmpty() && tries < 3) {
                 tries++
                 copyText(r.report)
@@ -1111,6 +1169,10 @@ class DevPatchActivity : Activity() {
         busy = true
         val msg = "SelfPatch: " + targets.take(4).joinToString(", ") { it.substringAfterLast("/") } +
             if (targets.size > 4) " +${targets.size - 4} more" else ""
+        if (!onHomeRepo()) {
+            commitOnly(targets, msg)
+            return
+        }
         updater.pushChangedAndAutoUpdate(
             engine,
             targets,
@@ -1147,6 +1209,10 @@ class DevPatchActivity : Activity() {
 
                 private fun doCheckUpdate() {
                     if (busy) return
+                    if (!onHomeRepo()) {
+                        flash("OPEN $homeRepo FIRST", "App updates come from the app's own repo", "warn", 3200)
+                        return
+                    }
                     busy = true
                     updater.checkLatestRelease(
                         engine,
@@ -1159,6 +1225,427 @@ class DevPatchActivity : Activity() {
                         }
                     )
                 }
+
+    // ---------- Repositories ----------
+    private fun reply(id: String, ok: Boolean, data: Any? = null, error: String = "") {
+        val json = JSONObject().put("ok", ok).put("data", data ?: JSONObject.NULL).put("error", error).toString()
+        mainHandler.post {
+            if (!isDestroyed && ::previewWeb.isInitialized) {
+                previewWeb.evaluateJavascript("window.onRepoReply && window.onRepoReply(${JSONObject.quote(id)}, $json);", null)
+            }
+        }
+    }
+
+    private fun runRepo(id: String, work: () -> Any?) {
+        repoExec.execute {
+            try {
+                reply(id, true, work())
+            } catch (e: Exception) {
+                engine.log("REPO_ERR", e.message ?: e.toString())
+                reply(id, false, error = e.message ?: "Failed")
+            }
+        }
+    }
+
+    /** Native confirmation, so a previewed page can never delete or publish anything by itself. */
+    private fun confirm(title: String, msg: String, id: String, onYes: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(msg)
+            .setPositiveButton("Yes") { _, _ -> onYes() }
+            .setNegativeButton("Cancel") { _, _ -> reply(id, false, error = "Cancelled") }
+            .setOnCancelListener { reply(id, false, error = "Cancelled") }
+            .show()
+    }
+
+    /** Opens another repo / branch: the old workspace is cleared first so its files can never be pushed to the new one. */
+    private fun openRepo(repo: String, branch: String) {
+        val edit = uiPrefs.edit()
+        edit.putString("preview:" + updater.repo, uiPrefs.getString("preview_file", "") ?: "")
+        edit.putString("preview_file", uiPrefs.getString("preview:$repo", "") ?: "")
+        edit.apply()
+        engine.replaceWorkspace(emptyMap())
+        updater.repo = repo
+        updater.branch = branch
+        savedReq = ""
+        lastErrorReport = ""
+        collectedTags.clear()
+        sentTags.clear()
+        previewWeb.evaluateJavascript("window.onRepoSwitched && window.onRepoSwitched();", null)
+        refreshStatus()
+        doSyncFromGitHub()
+    }
+
+    private fun openRepoChecked(id: String, repo: String, branch: String) {
+        RepoOps.checkRepo(repo)
+        RepoOps.checkBranch(branch)
+        val go = {
+            openRepo(repo, branch)
+            reply(id, true)
+        }
+        val dirty = engine.getDirtyFiles().size
+        if (dirty > 0) confirm("Discard staged changes?", "$dirty file(s) are not pushed yet. Opening $repo@$branch drops them.", id) { go() }
+        else go()
+    }
+
+    /** Uploads and bulk create re-sync afterwards, which would wipe staged edits. */
+    private fun requireClean() {
+        if (engine.getDirtyFiles().isNotEmpty()) throw RuntimeException("Push or undo your staged changes first.")
+    }
+
+    private fun doRepoCall(id: String, action: String, argsJson: String) {
+        try {
+            if (!updater.isConfigured()) throw RuntimeException("Set up GitHub in Config first.")
+            if (busy && action != "list" && action != "openUrl") throw RuntimeException("Another task is running. Try again in a moment.")
+            val a = JSONObject(argsJson.ifBlank { "{}" })
+            val cur = updater.repo
+            val branch = updater.branch
+            when (action) {
+                "list" -> runRepo(id) {
+                    JSONObject().put("current", cur).put("branch", branch).put("home", homeRepo).put("repos", repos.listRepos())
+                }
+                "open" -> openRepoChecked(id, a.getString("repo"), a.optString("branch", "main"))
+                "create" -> doCreateRepo(id, a)
+                "rename" -> {
+                    val target = a.getString("repo")
+                    val name = RepoOps.checkName(a.getString("name"))
+                    confirm("Rename repository?", "$target -> $name", id) {
+                        runRepo(id) {
+                            val full = repos.renameRepo(target, name).getString("full")
+                            mainHandler.post {
+                                if (target.equals(homeRepo, true)) uiPrefs.edit().putString("home_repo", full).apply()
+                                if (target.equals(updater.repo, true)) updater.repo = full
+                                refreshStatus()
+                            }
+                            full
+                        }
+                    }
+                }
+                "visibility" -> {
+                    val target = a.getString("repo")
+                    val priv = a.getBoolean("private")
+                    confirm(if (priv) "Make private?" else "Make PUBLIC?", if (priv) target else "Anyone will be able to read $target.", id) {
+                        runRepo(id) { repos.setPrivate(target, priv) }
+                    }
+                }
+                "delete" -> {
+                    val target = a.getString("repo")
+                    if (target.equals(homeRepo, true)) throw RuntimeException("This repo builds the app, so it can't be deleted here.")
+                    if (target.equals(cur, true)) throw RuntimeException("Open another repo before deleting this one.")
+                    confirm("Delete repository?", "$target will be permanently deleted. This cannot be undone.", id) {
+                        runRepo(id) { repos.deleteRepo(target); target }
+                    }
+                }
+                "branches" -> runRepo(id) { JSONObject().put("current", branch).put("branches", repos.branches(cur)) }
+                "switchBranch" -> openRepoChecked(id, cur, a.getString("name"))
+                "createBranch" -> runRepo(id) { repos.createBranch(cur, branch, a.getString("name")); a.getString("name") }
+                "deleteBranch" -> {
+                    val name = a.getString("name")
+                    if (name == branch) throw RuntimeException("Switch to another branch first.")
+                    confirm("Delete branch?", "$name in $cur", id) { runRepo(id) { repos.deleteBranch(cur, name); name } }
+                }
+                "bulk" -> doBulkCreate(id, a.getString("paths"))
+                "upload" -> {
+                    requireClean()
+                    pickUpload(UploadTarget(cur, branch, false), a.optBoolean("folder"))
+                    reply(id, true)
+                }
+                "workflows" -> runRepo(id) { repos.workflows(cur) }
+                "runWorkflow" -> confirm("Run workflow?", "${a.optString("name")} on $cur@$branch", id) {
+                    runRepo(id) { repos.runWorkflow(cur, a.getLong("workflow"), branch); true }
+                }
+                "live" -> runRepo(id) { openWeb(repos.pagesUrl(cur)); true }
+                "enablePages" -> confirm("Enable GitHub Pages?", "This publishes $cur@$branch as a public website.", id) {
+                    runRepo(id) { repos.enablePages(cur, branch); true }
+                }
+                "openUrl" -> {
+                    val url = a.getString("url")
+                    if (!url.startsWith("https://github.com/")) throw RuntimeException("Blocked link.")
+                    openWeb(url)
+                    reply(id, true)
+                }
+                else -> throw RuntimeException("Unknown action: $action")
+            }
+        } catch (e: Exception) {
+            reply(id, false, error = e.message ?: "Failed")
+        }
+    }
+
+    private fun openWeb(url: String) {
+        mainHandler.post {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e: Exception) {
+                flash("CANNOT OPEN", url, "err", 2600)
+            }
+        }
+    }
+
+    /** New repository: mode is "empty", "html" (pasted index.html) or "files" (pick files or a ZIP). */
+    private fun doCreateRepo(id: String, a: JSONObject) {
+        val name = RepoOps.checkName(a.getString("name"))
+        val mode = a.optString("mode", "empty")
+        val html = a.optString("html")
+        if (mode == "html" && html.isBlank()) throw RuntimeException("Paste the HTML first.")
+        requireClean()
+        val create = {
+            runRepo(id) {
+                val info = repos.createRepo(name, a.optBoolean("private", true))
+                val full = info.getString("full")
+                val br = info.getString("branch")
+                if (mode == "html") repos.commit(full, br, mapOf("index.html" to html.toByteArray(Charsets.UTF_8)), "Add index.html")
+                mainHandler.post {
+                    if (mode == "files") pickUpload(UploadTarget(full, br, true), false) else openRepo(full, br)
+                }
+                full
+            }
+        }
+        if (a.optBoolean("private", true)) create()
+        else confirm("Create a PUBLIC repository?", "Anyone will be able to read $name.", id) { create() }
+    }
+
+    /** One path per line (or comma separated); a trailing / makes a folder. Existing files are never overwritten. */
+    private fun doBulkCreate(id: String, text: String) {
+        requireClean()
+        val wanted = text.split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }.map { line ->
+            val folder = line.endsWith("/")
+            val rel = engine.safeRel(line.removeSuffix("/"))
+            if (rel.isEmpty() || rel.startsWith(".git/")) throw RuntimeException("Invalid path: $line")
+            if (folder) "$rel/.gitkeep" else rel
+        }.distinct()
+        if (wanted.isEmpty()) throw RuntimeException("Type at least one path.")
+        if (wanted.size > 200) throw RuntimeException("200 paths at most.")
+        val cur = updater.repo
+        val branch = updater.branch
+        busy = true
+        runRepo(id) {
+            try {
+                val have = repos.paths(cur, branch)
+                val fresh = wanted.filter { it !in have }
+                if (fresh.isNotEmpty()) {
+                    repos.commit(cur, branch, fresh.associateWith { ByteArray(0) }, "Create ${fresh.size} file(s)")
+                }
+                mainHandler.post { busy = false; if (fresh.isNotEmpty()) doSyncFromGitHub() }
+                fresh.size
+            } catch (e: Exception) {
+                mainHandler.post { busy = false }
+                throw e
+            }
+        }
+    }
+
+    // ---------- Upload & Export ----------
+    private fun pickUpload(target: UploadTarget, folder: Boolean) {
+        pendingUpload = target
+        val intent = if (folder) {
+            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+        }
+        try {
+            startActivityForResult(intent, if (folder) REQ_FOLDER else REQ_FILES)
+        } catch (e: Exception) {
+            pendingUpload = null
+            flash("NO FILE PICKER", e.message ?: "", "err", 2600)
+        }
+    }
+
+    private fun startExport(path: String) {
+        val rel = engine.safeRel(path)
+        if (rel.isEmpty() || engine.getFile(rel) == null) {
+            flash("NOTHING TO EXPORT", "Open a file first", "warn", 2200)
+            return
+        }
+        pendingExport = rel
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, rel.substringAfterLast("/"))
+        }
+        try {
+            startActivityForResult(intent, REQ_EXPORT)
+        } catch (e: Exception) {
+            flash("EXPORT FAILED", e.message ?: "", "err", 2600)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_EXPORT) {
+            val rel = pendingExport ?: return
+            pendingExport = null
+            val uri = data?.data ?: return
+            if (resultCode != RESULT_OK) return
+            try {
+                val text = engine.getFile(rel) ?: return
+                contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                flash("EXPORTED", rel.substringAfterLast("/"), "ok", 1800)
+            } catch (e: Exception) {
+                flash("EXPORT FAILED", e.message ?: "", "err", 3000)
+            }
+            return
+        }
+        if (requestCode != REQ_FILES && requestCode != REQ_FOLDER) return
+        val target = pendingUpload ?: return
+        pendingUpload = null
+        val uris = mutableListOf<Uri>()
+        val clip = data?.clipData
+        if (clip != null) for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+        else data?.data?.let { uris.add(it) }
+        if (resultCode != RESULT_OK || uris.isEmpty()) {
+            if (target.switchAfter) openRepo(target.repo, target.branch)
+            return
+        }
+        busy = true
+        flash("READING FILES", target.repo, "info", 15000)
+        repoExec.execute {
+            try {
+                val files = LinkedHashMap<String, ByteArray>()
+                if (requestCode == REQ_FOLDER) readFolder(uris[0], DocumentsContract.getTreeDocumentId(uris[0]), "", files)
+                else uris.forEach { readPicked(it, files) }
+                if (files.isEmpty()) throw RuntimeException("No files found.")
+                mainHandler.post { confirmUpload(target, files) }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    busy = false
+                    flash("UPLOAD FAILED", e.message ?: "", "err", 4000)
+                }
+            }
+        }
+    }
+
+    private fun confirmUpload(target: UploadTarget, files: Map<String, ByteArray>) {
+        flashLayer.visibility = View.GONE
+        val cancel = {
+            busy = false
+            if (target.switchAfter) openRepo(target.repo, target.branch)
+        }
+        val preview = files.keys.take(8).joinToString("\n") + if (files.size > 8) "\n... +${files.size - 8} more" else ""
+        AlertDialog.Builder(this)
+            .setTitle("Commit ${files.size} file(s) to ${target.repo}@${target.branch}?")
+            .setMessage("Files with the same path are overwritten.\n\n$preview")
+            .setPositiveButton("Commit") { _, _ ->
+                flash("UPLOADING", "${files.size} file(s)...", "warn", 120000)
+                repoExec.execute {
+                    try {
+                        repos.commit(target.repo, target.branch, files, "Upload ${files.size} file(s)")
+                        mainHandler.post {
+                            busy = false
+                            flash("UPLOADED", "${files.size} file(s)", "ok", 2400)
+                            if (target.switchAfter) openRepo(target.repo, target.branch) else doSyncFromGitHub()
+                        }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            busy = false
+                            flash("UPLOAD FAILED", e.message ?: "", "err", 4000)
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Cancel") { _, _ -> cancel() }
+            .setOnCancelListener { cancel() }
+            .show()
+    }
+
+    /** Adds one file, enforcing the upload limits (also protects against huge ZIPs). */
+    private fun addFile(path: String, input: InputStream, out: MutableMap<String, ByteArray>) {
+        val rel = engine.safeRel(path)
+        if (rel.isEmpty() || rel.split("/").any { it == ".git" || it == "__MACOSX" }) return
+        if (out.size >= 400) throw RuntimeException("400 files at most per upload.")
+        val room = 25_000_000 - out.values.sumOf { it.size }
+        val buf = ByteArrayOutputStream()
+        val chunk = ByteArray(16384)
+        while (true) {
+            val n = input.read(chunk)
+            if (n < 0) break
+            if (buf.size() + n > room) throw RuntimeException("Upload is over 25 MB.")
+            buf.write(chunk, 0, n)
+        }
+        out[rel] = buf.toByteArray()
+    }
+
+    private fun readPicked(uri: Uri, out: MutableMap<String, ByteArray>) {
+        var name = "file"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) name = c.getString(0) ?: name
+        }
+        val stream = contentResolver.openInputStream(uri) ?: throw RuntimeException("Cannot read $name")
+        stream.use { input ->
+            if (!name.endsWith(".zip", ignoreCase = true)) {
+                addFile(name, input, out)
+                return
+            }
+            val unzipped = LinkedHashMap<String, ByteArray>()
+            val zip = ZipInputStream(input)
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory) addFile(entry.name, zip, unzipped)
+            }
+            // A ZIP of one folder uploads that folder's contents, not the wrapper.
+            val top = unzipped.keys.map { it.substringBefore('/') }.distinct()
+            val strip = top.size == 1 && unzipped.keys.all { it.contains('/') } && !top[0].startsWith(".")
+            unzipped.forEach { (path, bytes) -> out[if (strip) path.substringAfter('/') else path] = bytes }
+        }
+    }
+
+    private fun readFolder(tree: Uri, docId: String, prefix: String, out: MutableMap<String, ByteArray>) {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+        val cols = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        contentResolver.query(children, cols, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val childId: String = c.getString(0) ?: continue
+                val path = prefix + c.getString(1)
+                if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    if (c.getString(1) != ".git") readFolder(tree, childId, "$path/", out)
+                } else {
+                    val doc = DocumentsContract.buildDocumentUriUsingTree(tree, childId)
+                    contentResolver.openInputStream(doc)?.use { addFile(path, it, out) }
+                }
+            }
+        }
+    }
+
+    /** Push for repos other than the app's own: commit only, with no APK build or install. */
+    private fun commitOnly(targets: List<String>, message: String) {
+        val repo = updater.repo
+        val branch = updater.branch
+        val files = targets.associateWith { engine.getFile(it)?.toByteArray(Charsets.UTF_8) }
+        flash("PUSHING", "$repo@$branch", "warn", 60000)
+        repoExec.execute {
+            try {
+                val sha = repos.commit(repo, branch, files, message)
+                mainHandler.post {
+                    busy = false
+                    engine.markPushed(targets)
+                    refreshStatus()
+                    notifyWorkspaceChanged()
+                    flash("PUSHED", "${sha.take(7)} -> $repo", "ok", 2600)
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    busy = false
+                    flash("PUSH FAILED", e.message ?: "", "err", 6000)
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun doToggleFullScreen() {
+        fullScreen = !fullScreen
+        window.decorView.systemUiVisibility = if (fullScreen) {
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        } else 0
+    }
 
     // ---------- Dialogs ----------
     private fun showDiffDialog() {
@@ -1219,12 +1706,13 @@ class DevPatchActivity : Activity() {
         box.addView(doInfo)
 
         val dlg = AlertDialog.Builder(this)
-            .setTitle("GitHub Self-Patch Config")
+            .setTitle("GitHub Self-Patch Config (this app's repo)")
             .setView(box)
             .setPositiveButton("Save & Sync") { _, _ ->
                 updater.repo = repoIn.text.toString()
                 updater.branch = branchIn.text.toString()
                 updater.token = tokenIn.text.toString()
+                uiPrefs.edit().putString("home_repo", updater.repo).apply()
                 uiPrefs.edit().putString("preview_file", engine.safeRel(previewIn.text.toString().trim())).apply()
                 refreshStatus()
                 notifyWorkspaceChanged()
