@@ -188,7 +188,11 @@ note.innerHTML='<div style="display:flex;justify-content:space-between;align-ite
 ph.appendChild(note);
 var nta=note.querySelector('textarea'),nhd=note.firstChild,ndrag=null;
 function saveNote(){}
-function noteOpen(s){if(s){nta.value+=(nta.value?'\n':'')+s;saveNote()}note.style.display='block'}
+function noteOpen(s){if(s){nta.value+=(nta.value?'\n':'')+s;saveNote()}note.style.display='block';noteFit()}
+function noteFit(){if(!note||ndrag||note.style.display=='none')return;
+var g=8,x=note.offsetLeft,y=note.offsetTop,w=note.offsetWidth,h=note.offsetHeight,l=row.offsetLeft,r=l+row.offsetWidth,t=row.offsetTop,b=t+row.offsetHeight;
+if(x>=r+g||x+w<=l-g||y>=b+g||y+h<=t-g)return;
+note.style.top=(b+g+h<=p
 nta.addEventListener('input',saveNote);
 note.querySelector('button').addEventListener('click',function(){note.style.display='none'});
 $('anote').addEventListener('click',function(){if(note.style.display=='none')noteOpen();else note.style.display='none'});
