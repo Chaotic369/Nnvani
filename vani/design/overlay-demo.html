@@ -170,11 +170,11 @@ var ACT=null;
 var amic=document.createElementNS(NS,'svg');amic.id='amic';amic.setAttribute('viewBox','40 38 20 24');
 amic.innerHTML='<g fill="none" stroke-width="2" stroke-linecap="round"><rect x="47.5" y="41.67" width="5" height="10" rx="2.5"/><path d="M44.17 48.33V50A5.83 5.83 0 0 0 55.83 50V48.33M50 55.83V58.33"/></g>';
 row.insertBefore(amic,cap);
-function aFmt(ms){ms=Math.max(0,Math.floor(ms));var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,r=Math.floor(ms%1000/10);function p(n){return n<10?'0'+n:''+n}return(h?h+':'+p(m):m)+':'+p(x)+'.'+p(r)}
+function aFmt(ms,cs){ms=Math.max(0,Math.floor(ms));if(!cs)ms=Math.ceil(ms/1000)*1000;var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,r=Math.floor(ms%1000/10);function p(n){return n<10?'0'+n:''+n}return(h?h+':'+p(m):m)+':'+p(x)+(cs?'.'+p(r):'')}
 function actText(){var n=Date.now(),s;
 if(ACT.done)return 'Done';
 if(ACT.type=='stopwatch')s=n-ACT.start;else s=ACT.end-n;
-return aFmt(s)}
+return aFmt(s,ACT.type=='stopwatch')}
 function actPaint(){
 if(!ACT){orb.style.display='';amic.style.display='none';return}
 orb.style.display='none';amic.style.display='none';amic.style.width=26*K+'px';amic.style.height=32*K+'px';amic.setAttribute('stroke',V('acc'));
