@@ -298,6 +298,45 @@ adrag=null});
 cap.addEventListener('pointercancel',function(){adrag=null});
 ['ctime','ccap','cnote'].forEach(function(k){$(k).addEventListener('input',render)});
 $('reset').addEventListener('click',function(){['ctime','ccap','cnote'].forEach(function(k){$(k).value=$(k).defaultValue});render()});
+var ttl=document.createElement('input'),grip=document.createElement('span'),nlist=document.createElement('div');
+ttl.placeholder='Title';ttl.setAttribute('aria-label','Note title');
+ttl.style.cssText='flex:1;width:0;min-width:0;margin:0;padding:0;border:0;background:none;color:inherit;font:700 12px sans-serif';
+grip.textContent='⠿';grip.style.cssText='padding:0 6px 0 0;cursor:move';
+nhd.replaceChild(ttl,nhd.querySelector('b'));nhd.insertBefore(grip,ttl);
+nlist.style.cssText='display:none;height:80px;overflow:auto;font:13px sans-serif';
+note.appendChild(nlist);
+function keepNote(){try{localStorage.setItem('vaniNote',nta.value)}catch(e){}}
+function editList(){nlist.style.display='none';nta.style.display='block'}
+function showList(){var L=nta.value.split('\n'),re=/^[ \t]*\d+[.)](?!\d)[ \t]*(.*?)( ✓)?$/;
+if(!L.some(function(l){var m=re.exec(l);return m&&m[1]})){editList();return}
+nlist.textContent='';
+L.forEach(function(l,i){var m=re.exec(l),el;
+if(!m){el=document.createElement('div');el.textContent=l}
+else{if(!m[1])return;
+el=document.createElement('label');el.style.cssText='display:flex;align-items:flex-start;gap:6px;margin:0 0 3px;font-size:13px;color:inherit;cursor:pointer';
+var c=document.createElement('input'),s=document.createElement('span');
+c.type='checkbox';c.checked=!!m[2];c.style.cssText='flex:none;width:14px;height:14px;margin:1px 0 0;accent-color:'+V('acc');
+s.textContent=m[1];if(m[2]){s.style.textDecoration='line-through';s.style.opacity=.5}
+c.addEventListener('change',function(){L[i]=m[2]?L[i].slice(0,-2):L[i]+' ✓';nta.value=L.join('\n');keepNote();showList()});
+el.appendChild(c);el.appendChild(s)}
+nlist.appendChild(el)});
+var add=document.createElement('button');add.type='button';add.textContent='+ Add / edit';
+add.style.cssText='background:none;border:0;margin:0;padding:2px 0;color:inherit;opacity:.7;cursor:pointer';
+add.addEventListener('click',function(){editList();nta.focus();nta.setSelectionRange(nta.value.length,nta.value.length)});
+nlist.appendChild(add);
+nta.style.display='none';nlist.style.display='block';noteFit()}
+try{ttl.value=localStorage.getItem('vaniNoteTitle')||'';nta.value=localStorage.getItem('vaniNote')||nta.value}catch(e){}
+ttl.addEventListener('pointerdown',function(e){e.stopPropagation()});
+
+nta.addEventListener('input',keepNote);
+nta.addEventListener('keydown',function(e){if(e.key!=='Enter'||e.shiftKey)return;
+var p=nta.selectionStart,line=nta.value.slice(0,p).split('\n').pop(),m=/^[ \t]*(\d+)([.)])(?!\d)[ \t]*(.*)$/.exec(line);
+if(!m)return;e.preventDefault();
+if(!m[3]){nta.blur();return}
+nta.setRangeText('\n'+(+m[1]+1)+m[2],p,nta.selectionEnd,'end');keepNote()});
+nta.addEventListener('blur',function(){nta.value=nta.value.replace(/(^|\n)[ \t]*\d+[.)][ \t]*$/,'');keepNote();showList()});
+var openNote=noteOpen;noteOpen=function(s){openNote(s);if(s)keepNote();showList();noteFit()};
+showList();
 setInterval(actTick,40);
 render();requestAnimationFrame(frame);
 </script></body></html>
