@@ -110,6 +110,7 @@ orb.style.width=orb.style.height=s*.75*K+'px';
 var cw=Math.min(360-s*.75-10-14,+V('w'));cap.style.width=ACT?'auto':cw*K+'px';cap.style.marginLeft=ACT?'0':4*K+'px';row.style.flexDirection=ACT?'column':'';row.style.alignItems=ACT?'center':'';
 row.style.left=pos.x*K+'px';row.style.top=pos.y*K+'px';
 row.style.isolation='isolate';row.style.margin=0;row.style.boxShadow='none';row.style.background='rgba(0,0,0,'+(V('op')/100)+')';row.style.borderRadius=V('co')*K+'px';ph.style.setProperty('--co',V('co')/2+'px');ph.style.setProperty('--k',K);row.style.padding=8*K+'px';
+if(!ACT&&!hidden)row.style.paddingLeft=Math.max(8*K,8*K+(cap.offsetHeight-s*.75*K)/2)+'px';
 var vg=row.querySelector('.vg');if(!vg){vg=document.createElement('div');vg.className='vg';vg.style.cssText='position:absolute;z-index:-1;pointer-events:none;background:rgba(0,0,0,.72);border-radius:0';row.insertBefore(vg,row.firstChild)}
 vg.style.inset=(-12*K)+'px';vg.style.filter='none';vg.style.display='none';
 var T=$('tgt');T.style.width=T.style.height=68*K+'px';T.style.bottom=56*K+'px';T.style.marginLeft=-34*K+'px';T.style.fontSize=22*K+'px';noteFit()}
@@ -163,7 +164,8 @@ if(!closing){hidden=false;render()}
 var s=getComputedStyle(cap),open={width:cap.offsetWidth+'px',height:cap.offsetHeight+'px',padding:s.padding,marginLeft:s.marginLeft,opacity:1},shut={width:'0px',height:'0px',padding:'0px',marginLeft:'0px',opacity:0};
 tx.style.width=tx.offsetWidth+'px';cap.style.overflow='hidden';
 capAnim=cap.animate(closing?[open,shut]:[shut,open],{duration:700,easing:'ease-in-out',fill:'forwards'});
-capAnim.onfinish=function(){tx.style.width='';cap.style.overflow='';if(closing){hidden=true;render()}capAnim.cancel();capAnim=null;layout()}}
+var pad=[{paddingLeft:row.style.paddingLeft},{paddingLeft:8*K+'px'}],ra=row.animate(closing?pad:pad.reverse(),{duration:700,easing:'ease-in-out',fill:'forwards'});
+capAnim.onfinish=function(){tx.style.width='';cap.style.overflow='';if(closing){hidden=true;render()}capAnim.cancel();ra.cancel();capAnim=null;layout()}}
 orb.addEventListener('pointerup',up);orb.addEventListener('pointercancel',up);
 document.querySelectorAll('input,select').forEach(function(e){e.addEventListener('input',render)});
 var DEF={};document.querySelectorAll('input,select').forEach(function(e){DEF[e.id]=e.value});
