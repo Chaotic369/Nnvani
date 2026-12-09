@@ -294,7 +294,7 @@ ab[0].style.display=ACT.type=='deadline'||ACT.done?'none':'flex';
 ab[1].style.display=ACT.type=='deadline'?'none':'flex';
 ab[0].setAttribute('aria-label',ACT.paused?'Resume':'Pause');
 ab[0].querySelector('path').setAttribute('d',ACT.paused?'M7 5l12 7-12 7z':'M9 5v14M15 5v14');
-var lab=ACT.name?'<span class="alab" style="font-size:'+(13*K).toFixed(1)+'px;max-width:'+(220*K).toFixed(1)+'px">'+ACT.name.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})+'</span>':'';
+var lab=ACT.name?'<span class="alab" style="display:block;width:100%;text-align:center;line-height:1.3;color:#fff;font-size:'+(13*K).toFixed(1)+'px;max-width:'+(220*K).toFixed(1)+'px">'+ACT.name.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})+'</span>':'';
 $('txt').innerHTML=lab+'<b class="ared'+(ACT.done?' dn':'')+'" style="font-size:'+(30*K).toFixed(1)+'px">'+actText()+'</b>';galaxy();azoom();noteFit()}
 function actTick(){if(!ACT)return;var n=Date.now();
 if(ACT.type=='pomodoro'&&!ACT.paused&&n>=ACT.end){
