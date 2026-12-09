@@ -120,11 +120,11 @@ $('rings').setAttribute('stroke',V('acc'));$('rings').setAttribute('stroke-width
 
 $('mic').setAttribute('stroke',V('acc'));$('bars').setAttribute('fill',V('acc'));
 cap.style.background='none';cap.style.border='0';
-cap.style.color=V('ccap');ph.style.setProperty('--time',V('ctime'));if(nta)note.style.color=nta.style.color=V('cnote');cap.style.fontSize=14.5*.85*K+'px';cap.style.lineHeight='1.35';cap.style.letterSpacing='.01em';
-cap.style.padding=12*K+'px '+18*K+'px';cap.style.fontWeight='700';
+cap.style.color=V('ccap');ph.style.setProperty('--time',V('ctime'));if(nta)note.style.color=nta.style.color=V('cnote');cap.style.fontSize=13*K+'px';cap.style.lineHeight='1.45';cap.style.letterSpacing='normal';cap.style.textShadow='0 1px 3px rgba(0,0,0,.6)';$('txt').style.textWrap='pretty';
+cap.style.padding=8*K+'px '+12*K+'px';cap.style.fontWeight='500';
 cap.style.opacity=hidden?0:1;cap.style.display=hidden?'none':'';
 var m=V('msg'),h='',mm=m.match(/^(You:|Vani:)(.*)$/);
-if(mm){h='<b style="color:'+(mm[1]=='You:'?'#ffc857':lt(V('acc')))+'">'+mm[1]+'</b>';m=mm[2]}
+if(mm){h='<b style="display:block;font-size:.75em;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:'+2*K+'px;color:'+(mm[1]=='You:'?'#ffc857':lt(V('acc')))+'">'+mm[1].slice(0,-1)+'</b>';m=mm[2].trim()}
 $('txt').innerHTML=h+m.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});
 if(mm)$('txt').innerHTML=h+m.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});
 $('tgt').style.background=a2('#5b21b6',90);$('tgt').style.border=(2*K)+'px solid #e9d5ffcc';
