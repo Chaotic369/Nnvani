@@ -104,7 +104,7 @@ function a2(h,p){return h+Math.round(p/100*255).toString(16).padStart(2,'0')}
 function and(h,p){return'#'+Math.round(p/100*255).toString(16).padStart(2,'0').toUpperCase()+h.slice(1).toUpperCase()}
 function layout(){K=ph.clientWidth/360;var s=+V('size');
 orb.style.width=orb.style.height=s*.75*K+'px';
-var cw=Math.min(360-s*.75-10-14,+V('w'));cap.style.width=cw*K+'px';cap.style.marginLeft=4*K+'px';
+var cw=Math.min(360-s*.75-10-14,+V('w'));cap.style.width=ACT?'auto':cw*K+'px';cap.style.marginLeft=4*K+'px';
 row.style.left=pos.x*K+'px';row.style.top=pos.y*K+'px';
 row.style.isolation='isolate';row.style.margin=0;row.style.boxShadow='none';row.style.background='rgba(0,0,0,'+(V('op')/100)+')';row.style.borderRadius=(V('co')=='0'?0:24*K)+'px';row.style.padding=8*K+'px';
 var vg=row.querySelector('.vg');if(!vg){vg=document.createElement('div');vg.className='vg';vg.style.cssText='position:absolute;z-index:-1;pointer-events:none;background:rgba(0,0,0,.72);border-radius:0';row.insertBefore(vg,row.firstChild)}
@@ -205,6 +205,13 @@ $('acmd').addEventListener('keydown',function(e){if(e.key==='Enter')actRun(this.
 $('acancel').addEventListener('click',actCancel);
 amic.addEventListener('click',actCancel);
 document.querySelectorAll('[data-c]').forEach(function(b){b.addEventListener('click',function(){$('acmd').value=b.dataset.c;actRun(b.dataset.c)})});
+var adrag=null;cap.style.touchAction='none';
+cap.addEventListener('pointerdown',function(e){if(!ACT)return;try{cap.setPointerCapture(e.pointerId)}catch(x){}adrag={x:e.clientX,y:e.clientY,ox:pos.x,oy:pos.y}});
+cap.addEventListener('pointermove',function(e){if(!adrag||!ACT)return;
+var mx=Math.max(0,360-row.offsetWidth/K),my=Math.max(0,430/K-row.offsetHeight/K);
+pos.x=Math.max(0,Math.min(mx,adrag.ox+(e.clientX-adrag.x)/K));pos.y=Math.max(0,Math.min(my,adrag.oy+(e.clientY-adrag.y)/K));layout()});
+cap.addEventListener('pointerup',function(){adrag=null});
+cap.addEventListener('pointercancel',function(){adrag=null});
 setInterval(actTick,40);
 render();requestAnimationFrame(frame);
 </script></body></html>
