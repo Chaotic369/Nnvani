@@ -399,6 +399,7 @@ try{localStorage.setItem('vaniNoteTitle',ttl.value)}catch(e){}
 nwarn.style.display='none';note.style.display='none';wmsg('Note saved')});
 $('anote').addEventListener('click',function(){nwarn.style.display='none'});
 noteFit();
+nhd.querySelectorAll('[aria-label="Save note"]').forEach(function(b,i,a){if(i<a.length-1)b.remove()});
 setInterval(actTick,40);
 render();requestAnimationFrame(frame);
 </script></body></html>
