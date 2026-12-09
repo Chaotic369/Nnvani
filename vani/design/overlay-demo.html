@@ -36,6 +36,7 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 #amic{display:none;flex:none;cursor:pointer}
 .ared{color:var(--time,#ff453a);padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ared.dn{color:var(--time,#ff453a)}
+.alab{display:block;margin:0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-weight:600}
 </style></head><body>
 <h1>Vani overlay designer</h1>
 <p class="s">Drag the orb, tap it to hide the caption, drop it on the ✕ to close. Tune below, then copy the values.</p>
@@ -67,7 +68,7 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 
 
 <div class="card"><h2>Activity</h2>
-<input type="text" id="acmd" value="set timer 2 minutes" placeholder="timer 2 minutes / stopwatch / deadline 6:30 pm / cancel">
+<input type="text" id="acmd" value="set timer 2 minutes" placeholder="timer 2 minutes for eggs / stopwatch called run / label it tea / cancel">
 <button class="p" id="arun">Run command</button><button id="acancel">Cancel</button>
 <button data-c="timer 2 minutes">Timer 2 min</button><button data-c="stopwatch">Stopwatch</button><button data-c="deadline 6:30 pm">Deadline 6:30 pm</button><button data-c="pomodoro">Pomodoro</button><button id="anote">Quick note</button>
 <p class="s">While one runs, only the small mic shows. Tap the mic or say cancel to revoke.</p></div>
@@ -236,6 +237,7 @@ var az=1,pinch=null;dim.style.touchAction='none';
 function azoom(){var on=ACT&&ACT.black,b=$('txt').querySelector('.ared'),W=ph.clientWidth,H=ph.clientHeight;
 if(!on)az=1;
 row.style.touchAction=on?'none':'';
+$('txt').style.textAlign=ACT?'center':'';
 cap.style.whiteSpace=ACT?'nowrap':'';cap.style.maxWidth=cap.style.maxHeight=ACT?'none':'';cap.style.overflow=$('txt').style.overflow=ACT?'visible':'';
 if(on&&b){var f=30*K;b.style.fontSize=f+'px';
 az=Math.max(1,Math.min(az,(W-52*K)/b.offsetWidth,(H-170*K)/b.offsetHeight));
@@ -267,7 +269,8 @@ ab[0].style.display=ACT.type=='deadline'||ACT.done?'none':'flex';
 ab[1].style.display=ACT.type=='deadline'?'none':'flex';
 ab[0].setAttribute('aria-label',ACT.paused?'Resume':'Pause');
 ab[0].querySelector('path').setAttribute('d',ACT.paused?'M7 5l12 7-12 7z':'M9 5v14M15 5v14');
-$('txt').innerHTML='<b class="ared'+(ACT.done?' dn':'')+'" style="font-size:'+(30*K).toFixed(1)+'px">'+actText()+'</b>';galaxy();azoom();noteFit()}
+var lab=ACT.name?'<span class="alab" style="font-size:'+(13*K).toFixed(1)+'px;max-width:'+(220*K).toFixed(1)+'px">'+ACT.name.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})+'</span>':'';
+$('txt').innerHTML=lab+'<b class="ared'+(ACT.done?' dn':'')+'" style="font-size:'+(30*K).toFixed(1)+'px">'+actText()+'</b>';galaxy();azoom();noteFit()}
 function actTick(){if(!ACT)return;var n=Date.now();
 if(ACT.type=='pomodoro'&&!ACT.paused&&n>=ACT.end){
 if(!ACT.rest){STARS++;saveStars();ACT.focus=ACT.len}
@@ -275,24 +278,32 @@ ACT.rest=!ACT.rest;ACT.len=ACT.rest?300000:ACT.focus;ACT.start=n;ACT.end=n+ACT.l
 if(!ACT.done&&!ACT.paused&&ACT.type!='stopwatch'&&n>=ACT.end){ACT.done=1;ACT.doneAt=n}
 if(ACT.done&&n-ACT.doneAt>2500){ACT=null;render();return}
 actPaint()}
-function actStart(type,label,end){ACT={type:type,label:label,start:Date.now(),end:end,len:end-Date.now(),paused:0,ui:false,done:0,doneAt:0};render();wmsg(label+' started')}
+function actStart(type,label,end,name){ACT={type:type,label:label,name:name||'',start:Date.now(),end:end,len:end-Date.now(),paused:0,ui:false,done:0,doneAt:0};render();wmsg(label+' started')}
 function actCancel(){if(!ACT){wmsg('Nothing is running');return}var l=ACT.label.split(' ')[0];ACT=null;render();wmsg(l+' cancelled')}
 function actRun(c){var nm=/^\s*note\b[\s:]*(.*)$/i.exec(c||'');if(nm){noteOpen(nm[1]);return}
-c=(c||'').toLowerCase();
+c=c||'';
+var END='(?=\\s+(?:(?:for|in|at|by)\\s+\\d|\\d+(?:\\.\\d+)?\\s*(?:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\\b|\\d{1,2}:\\d{2}|\\d{1,2}\\s*(?:am|pm)\\b)|\\s*$)';
+var kw=new RegExp('\\b(?:label(?:\\s+(?:it|this|the)(?:\\s+(?:timer|countdown|stopwatch|pomodoro|deadline))?)?(?:\\s+as)?|labell?ed(?:\\s+as)?|called|named|(?:name|call)\\s+(?:it|this)|rename(?:\\s+it)?(?:\\s+to)?)\\b[\\s:]*(.+?)'+END,'i').exec(c);
+var lm=kw||new RegExp('\\bfor\\s+(?!\\d|me\\b|an?\\s+(?:hour|minute|second)\\b)(.+?)'+END,'i').exec(c),name='';
+if(lm){name=lm[1].replace(/[\s.,!?]+$/,'').trim().slice(0,40);c=c.replace(lm[0],' ')}
+c=c.toLowerCase();
 if(/cancel|revoke|clear|dismiss|\bstop\b/.test(c)){actCancel();return}
-if(/stopwatch/.test(c)){actStart('stopwatch','Stopwatch',0);return}
+if(kw&&!/timer|countdown|stopwatch|pomodoro|deadline|\d/.test(c)){
+if(!ACT){wmsg('Nothing is running');return}
+ACT.name=name;actPaint();return}
+if(/stopwatch/.test(c)){actStart('stopwatch','Stopwatch',0,name);return}
 var d=0;c.replace(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/g,function(a,b,u){d+=b*({h:3600,m:60,s:1}[u.charAt(0)])*1000;return a});
-if(/pomodoro/.test(c)){actStart('pomodoro','Pomodoro',Date.now()+(d||1500000));return}
+if(/pomodoro/.test(c)){actStart('pomodoro','Pomodoro',Date.now()+(d||1500000),name);return}
 if(/deadline/.test(c)){
-if(d){actStart('deadline','Deadline',Date.now()+d);return}
+if(d){actStart('deadline','Deadline',Date.now()+d,name);return}
 var t=c.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
 if(!t){wmsg('Say a time, e.g. deadline 6:30 pm');return}
 var hh=+t[1],mm=+(t[2]||0);if(t[3]=='pm'&&hh<12)hh+=12;if(t[3]=='am'&&hh==12)hh=0;
 if(hh>23||mm>59){wmsg('That time is not valid');return}
 var e=new Date();e.setHours(hh,mm,0,0);if(e<=new Date())e.setDate(e.getDate()+1);
-actStart('deadline','Deadline '+(hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm,e.getTime());return}
+actStart('deadline','Deadline '+(hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm,e.getTime(),name);return}
 if(!d){wmsg('Say a length, e.g. timer 2 minutes');return}
-actStart('timer','Timer',Date.now()+d)}
+actStart('timer','Timer',Date.now()+d,name)}
 $('arun').addEventListener('click',function(){actRun($('acmd').value)});
 $('acmd').addEventListener('keydown',function(e){if(e.key==='Enter')actRun(this.value)});
 $('acancel').addEventListener('click',actCancel);
