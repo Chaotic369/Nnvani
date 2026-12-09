@@ -170,10 +170,10 @@ var ACT=null;
 var amic=document.createElementNS(NS,'svg');amic.id='amic';amic.setAttribute('viewBox','40 38 20 24');
 amic.innerHTML='<g fill="none" stroke-width="2" stroke-linecap="round"><rect x="47.5" y="41.67" width="5" height="10" rx="2.5"/><path d="M44.17 48.33V50A5.83 5.83 0 0 0 55.83 50V48.33M50 55.83V58.33"/></g>';
 row.insertBefore(amic,cap);
-function aFmt(s){s=Math.max(0,s);var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;function p(n){return n<10?'0'+n:''+n}return(h?h+':'+p(m):m)+':'+p(x)}
+function aFmt(ms){ms=Math.max(0,Math.floor(ms));var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,r=ms%1000;function p(n){return n<10?'0'+n:''+n}return(h?h+':'+p(m):m)+':'+p(x)+'.'+(r<10?'00':r<100?'0':'')+r}
 function actText(){var n=Date.now(),s;
 if(ACT.done)return 'Done';
-if(ACT.type=='stopwatch')s=Math.floor((n-ACT.start)/1000);else s=Math.ceil((ACT.end-n)/1000);
+if(ACT.type=='stopwatch')s=n-ACT.start;else s=ACT.end-n;
 return aFmt(s)}
 function actPaint(){
 if(!ACT){orb.style.display='';amic.style.display='none';return}
@@ -205,6 +205,6 @@ $('acmd').addEventListener('keydown',function(e){if(e.key==='Enter')actRun(this.
 $('acancel').addEventListener('click',actCancel);
 amic.addEventListener('click',actCancel);
 document.querySelectorAll('[data-c]').forEach(function(b){b.addEventListener('click',function(){$('acmd').value=b.dataset.c;actRun(b.dataset.c)})});
-setInterval(actTick,250);
+setInterval(actTick,40);
 render();requestAnimationFrame(frame);
 </script></body></html>
