@@ -19,9 +19,8 @@ New-Item -ItemType Directory -Force -Path $artDir | Out-Null
 $device = (adb devices | Select-String -Pattern "`tdevice$" | Select-Object -First 1)
 if (-not $device) { throw "No authorized ADB device connected." }
 
-# Keep screen awake & unlocked during automated suite
-adb shell svc power stayon usb 2>$null | Out-Null
-adb shell input keyevent 224 2>$null | Out-Null
+cmd /c "adb shell svc power stayon usb >nul 2>&1"
+cmd /c "adb shell input keyevent 224 >nul 2>&1"
 
 if (-not $SkipBuild) {
     Push-Location $appRoot
@@ -67,15 +66,25 @@ if (-not $SkipBuild) {
     }
 }
 
-$cases = @((Get-Content -Path $suiteFile -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { $_ })
+$parsed = Get-Content -Path $suiteFile -Raw -Encoding UTF8 | ConvertFrom-Json
+$cases = @()
+foreach ($item in $parsed) {
+    if ($item -is [System.Array]) { foreach ($sub in $item) { $cases += $sub } }
+    else { $cases += $item }
+}
+$totalInSuite = $cases.Count
 if ($Category) { $cases = @($cases | Where-Object { $_.cat -eq $Category }) }
 if ($FilterId) { $cases = @($cases | Where-Object { $_.id -like "*$FilterId*" }) }
 
+Write-Host "[EVAL] Loaded $totalInSuite suite cases; running $($cases.Count) (Category='$Category')" -ForegroundColor Cyan
+if ($cases.Count -eq 0) {
+    throw "0 test cases matched (Category='$Category', FilterId='$FilterId')."
+}
+
 $results = @()
 $passedCount = 0
-
-# Allow adb stderr output without crashing PowerShell 5.1
 $ErrorActionPreference = 'Continue'
+
 foreach ($c in $cases) {
     $id    = $c.id
     $cat   = if ($c.cat) { $c.cat } else { "general" }
@@ -112,7 +121,6 @@ foreach ($c in $cases) {
     $elapsed = [int]$sw.ElapsedMilliseconds
     $logs = (adb logcat -d -s VaniEval:D Vani:D LocalLive:D VaniWindowOps:D AndroidRuntime:E 2>$null | Out-String)
 
-    # PowerShell-side foreground package check (Android 11-16 / ColorOS compatible)
     $fgPkg = ""
     $winLines = (cmd /c "adb shell dumpsys window displays 2>nul" | Select-String -Pattern 'mCurrentFocus|mFocusedApp' | Out-String)
     if ($winLines -match '([a-zA-Z0-9_]+\.[a-zA-Z0-9_\.]+)/') { $fgPkg = $Matches[1] }

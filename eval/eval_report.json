@@ -1,9 +1,9 @@
 ﻿{
-    "timestamp":  "2026-12-10T00:11:46.5032557+05:30",
+    "timestamp":  "2026-12-10T00:15:15.8222352+05:30",
     "passed":  3,
     "total":  11,
     "passRate":  27.3,
-    "avgMs":  2052,
+    "avgMs":  2065,
     "results":  [
                     {
                         "id":  "t01_timer_set",
@@ -11,10 +11,10 @@
                         "mode":  "local",
                         "cmd":  "Set a timer for 2 minutes",
                         "passed":  false,
-                        "ms":  2634,
-                        "fgPkg":  "",
+                        "ms":  2666,
+                        "fgPkg":  "com.vani.app",
                         "reasons":  [
-                                        "timeout(2634ms\u003e2500ms)",
+                                        "timeout(2666ms\u003e2500ms)",
                                         "missing_expectLog(120s|2m)"
                                     ],
                         "tailLog":  ""
@@ -25,10 +25,10 @@
                         "mode":  "local",
                         "cmd":  "Add 30 seconds to the timer",
                         "passed":  false,
-                        "ms":  2677,
-                        "fgPkg":  "",
+                        "ms":  2641,
+                        "fgPkg":  "com.vani.app",
                         "reasons":  [
-                                        "timeout(2677ms\u003e2500ms)",
+                                        "timeout(2641ms\u003e2500ms)",
                                         "missing_expectLog(150s|added|30s)"
                                     ],
                         "tailLog":  ""
@@ -39,12 +39,12 @@
                         "mode":  "local",
                         "cmd":  "Pause the timer",
                         "passed":  true,
-                        "ms":  416,
-                        "fgPkg":  "",
+                        "ms":  747,
+                        "fgPkg":  "com.vani.app",
                         "reasons":  [
 
                                     ],
-                        "tailLog":  "12-10 00:11:35.359 16021 16021 D VaniEval: VANI_EVAL_DONE id=t03_timer_pause status=Setting: media=pause ┬╖ Nothing is playing right now. | Nothing is playing right now.\r"
+                        "tailLog":  "12-10 00:15:15.854 18901 18901 D VaniEval: VANI_EVAL_DONE id=t03_timer_pause status=Setting: media=pause ┬╖ Paused: nothing is playing now. | Paused: nothing is playing now.\r"
                     },
                     {
                         "id":  "t04_timer_resume",
@@ -52,12 +52,12 @@
                         "mode":  "local",
                         "cmd":  "Resume the timer",
                         "passed":  true,
-                        "ms":  1043,
-                        "fgPkg":  "",
+                        "ms":  1070,
+                        "fgPkg":  "com.vani.app",
                         "reasons":  [
 
                                     ],
-                        "tailLog":  "12-10 00:11:36.902 16021 16021 D VaniEval: VANI_EVAL_DONE id=t04_timer_resume status=Setting: media=play ┬╖ Sent play but nothing is playing: no player app has a session. Open the music app and tap play. | Sent play but nothing is playing: no player app has a session. Open the music app and tap play.\r"
+                        "tailLog":  "12-10 00:15:17.349 18901 18901 D VaniEval: VANI_EVAL_DONE id=t04_timer_resume status=Setting: media=play ┬╖ Sent play but nothing is playing: no player app has a session. Open the music app and tap play. | Sent play but nothing is playing: no player app has a session. Open the music app and tap play.\r"
                     },
                     {
                         "id":  "t05_timer_cancel",
@@ -65,12 +65,12 @@
                         "mode":  "local",
                         "cmd":  "Cancel the timer",
                         "passed":  true,
-                        "ms":  387,
-                        "fgPkg":  "",
+                        "ms":  412,
+                        "fgPkg":  "com.vani.app",
                         "reasons":  [
 
                                     ],
-                        "tailLog":  "12-10 00:11:37.310 16021 16021 D VaniEval: VANI_EVAL_DONE id=t05_timer_cancel status=Stopped\r"
+                        "tailLog":  "12-10 00:15:17.762 18901 18901 D VaniEval: VANI_EVAL_DONE id=t05_timer_cancel status=Stopped\r"
                     },
                     {
                         "id":  "t06_blackout_on",
@@ -78,10 +78,10 @@
                         "mode":  "local",
                         "cmd":  "Open blackout mode",
                         "passed":  false,
-                        "ms":  2027,
-                        "fgPkg":  "",
+                        "ms":  2055,
+                        "fgPkg":  "app.morphe.android.youtube",
                         "reasons":  [
-                                        "timeout(2027ms\u003e2000ms)",
+                                        "timeout(2055ms\u003e2000ms)",
                                         "missing_expectLog(Blackout mode on)"
                                     ],
                         "tailLog":  ""
@@ -92,10 +92,10 @@
                         "mode":  "local",
                         "cmd":  "Exit blackout mode",
                         "passed":  false,
-                        "ms":  2229,
-                        "fgPkg":  "",
+                        "ms":  2054,
+                        "fgPkg":  "app.morphe.android.youtube",
                         "reasons":  [
-                                        "timeout(2229ms\u003e2000ms)",
+                                        "timeout(2054ms\u003e2000ms)",
                                         "missing_expectLog(Blackout mode off)"
                                     ],
                         "tailLog":  ""
@@ -106,10 +106,10 @@
                         "mode":  "local",
                         "cmd":  "Turn flashlight on",
                         "passed":  false,
-                        "ms":  2710,
-                        "fgPkg":  "",
+                        "ms":  2605,
+                        "fgPkg":  "com.teslacoilsw.launcher",
                         "reasons":  [
-                                        "timeout(2710ms\u003e2500ms)",
+                                        "timeout(2605ms\u003e2500ms)",
                                         "missing_expectLog(flashlight|Flashlight)"
                                     ],
                         "tailLog":  ""
@@ -120,10 +120,10 @@
                         "mode":  "local",
                         "cmd":  "Turn flashlight off",
                         "passed":  false,
-                        "ms":  2710,
-                        "fgPkg":  "",
+                        "ms":  2684,
+                        "fgPkg":  "com.teslacoilsw.launcher",
                         "reasons":  [
-                                        "timeout(2710ms\u003e2500ms)",
+                                        "timeout(2684ms\u003e2500ms)",
                                         "missing_expectLog(flashlight|Flashlight)"
                                     ],
                         "tailLog":  ""
@@ -134,10 +134,10 @@
                         "mode":  "local",
                         "cmd":  "Go to home screen",
                         "passed":  false,
-                        "ms":  2703,
-                        "fgPkg":  "",
+                        "ms":  2707,
+                        "fgPkg":  "com.teslacoilsw.launcher",
                         "reasons":  [
-                                        "timeout(2703ms\u003e2500ms)",
+                                        "timeout(2707ms\u003e2500ms)",
                                         "missing_expectLog(home)"
                                     ],
                         "tailLog":  ""
@@ -148,10 +148,10 @@
                         "mode":  "local",
                         "cmd":  "Read my notifications",
                         "passed":  false,
-                        "ms":  3036,
-                        "fgPkg":  "",
+                        "ms":  3075,
+                        "fgPkg":  "com.teslacoilsw.launcher",
                         "reasons":  [
-                                        "timeout(3036ms\u003e3000ms)",
+                                        "timeout(3075ms\u003e3000ms)",
                                         "missing_expectLog(notifications|VERIFIED)"
                                     ],
                         "tailLog":  ""

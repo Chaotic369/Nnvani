@@ -1,29 +1,29 @@
-﻿=== VANI EVAL REPORT: 3/11 (27.3%) | avg=2052ms ===
-[FAIL] t01_timer_set [local_ctl/local] (2634ms, fg=) :: Set a timer for 2 minutes
-  Reasons: timeout(2634ms>2500ms); missing_expectLog(120s|2m)
+﻿=== VANI EVAL REPORT: 3/11 (27.3%) | avg=2065ms ===
+[FAIL] t01_timer_set [local_ctl/local] (2666ms, fg=com.vani.app) :: Set a timer for 2 minutes
+  Reasons: timeout(2666ms>2500ms); missing_expectLog(120s|2m)
   Artifacts: eval\artifacts\t01_timer_set_fail.png, eval\artifacts\t01_timer_set_ui.xml, eval\artifacts\t01_timer_set_logcat.txt
-[FAIL] t02_timer_add [local_ctl/local] (2677ms, fg=) :: Add 30 seconds to the timer
-  Reasons: timeout(2677ms>2500ms); missing_expectLog(150s|added|30s)
+[FAIL] t02_timer_add [local_ctl/local] (2641ms, fg=com.vani.app) :: Add 30 seconds to the timer
+  Reasons: timeout(2641ms>2500ms); missing_expectLog(150s|added|30s)
   Artifacts: eval\artifacts\t02_timer_add_fail.png, eval\artifacts\t02_timer_add_ui.xml, eval\artifacts\t02_timer_add_logcat.txt
-[PASS] t03_timer_pause [local_ctl/local] (416ms, fg=) :: Pause the timer
-[PASS] t04_timer_resume [local_ctl/local] (1043ms, fg=) :: Resume the timer
-[PASS] t05_timer_cancel [local_ctl/local] (387ms, fg=) :: Cancel the timer
-[FAIL] t06_blackout_on [local_ctl/local] (2027ms, fg=) :: Open blackout mode
-  Reasons: timeout(2027ms>2000ms); missing_expectLog(Blackout mode on)
+[PASS] t03_timer_pause [local_ctl/local] (747ms, fg=com.vani.app) :: Pause the timer
+[PASS] t04_timer_resume [local_ctl/local] (1070ms, fg=com.vani.app) :: Resume the timer
+[PASS] t05_timer_cancel [local_ctl/local] (412ms, fg=com.vani.app) :: Cancel the timer
+[FAIL] t06_blackout_on [local_ctl/local] (2055ms, fg=app.morphe.android.youtube) :: Open blackout mode
+  Reasons: timeout(2055ms>2000ms); missing_expectLog(Blackout mode on)
   Artifacts: eval\artifacts\t06_blackout_on_fail.png, eval\artifacts\t06_blackout_on_ui.xml, eval\artifacts\t06_blackout_on_logcat.txt
-[FAIL] t07_blackout_off [local_ctl/local] (2229ms, fg=) :: Exit blackout mode
-  Reasons: timeout(2229ms>2000ms); missing_expectLog(Blackout mode off)
+[FAIL] t07_blackout_off [local_ctl/local] (2054ms, fg=app.morphe.android.youtube) :: Exit blackout mode
+  Reasons: timeout(2054ms>2000ms); missing_expectLog(Blackout mode off)
   Artifacts: eval\artifacts\t07_blackout_off_fail.png, eval\artifacts\t07_blackout_off_ui.xml, eval\artifacts\t07_blackout_off_logcat.txt
-[FAIL] t08_flash_on [local_ctl/local] (2710ms, fg=) :: Turn flashlight on
-  Reasons: timeout(2710ms>2500ms); missing_expectLog(flashlight|Flashlight)
+[FAIL] t08_flash_on [local_ctl/local] (2605ms, fg=com.teslacoilsw.launcher) :: Turn flashlight on
+  Reasons: timeout(2605ms>2500ms); missing_expectLog(flashlight|Flashlight)
   Artifacts: eval\artifacts\t08_flash_on_fail.png, eval\artifacts\t08_flash_on_ui.xml, eval\artifacts\t08_flash_on_logcat.txt
-[FAIL] t09_flash_off [local_ctl/local] (2710ms, fg=) :: Turn flashlight off
-  Reasons: timeout(2710ms>2500ms); missing_expectLog(flashlight|Flashlight)
+[FAIL] t09_flash_off [local_ctl/local] (2684ms, fg=com.teslacoilsw.launcher) :: Turn flashlight off
+  Reasons: timeout(2684ms>2500ms); missing_expectLog(flashlight|Flashlight)
   Artifacts: eval\artifacts\t09_flash_off_fail.png, eval\artifacts\t09_flash_off_ui.xml, eval\artifacts\t09_flash_off_logcat.txt
-[FAIL] t10_home [local_ctl/local] (2703ms, fg=) :: Go to home screen
-  Reasons: timeout(2703ms>2500ms); missing_expectLog(home)
+[FAIL] t10_home [local_ctl/local] (2707ms, fg=com.teslacoilsw.launcher) :: Go to home screen
+  Reasons: timeout(2707ms>2500ms); missing_expectLog(home)
   Artifacts: eval\artifacts\t10_home_fail.png, eval\artifacts\t10_home_ui.xml, eval\artifacts\t10_home_logcat.txt
-[FAIL] t11_notif_read [local_ctl/local] (3036ms, fg=) :: Read my notifications
-  Reasons: timeout(3036ms>3000ms); missing_expectLog(notifications|VERIFIED)
+[FAIL] t11_notif_read [local_ctl/local] (3075ms, fg=com.teslacoilsw.launcher) :: Read my notifications
+  Reasons: timeout(3075ms>3000ms); missing_expectLog(notifications|VERIFIED)
   Artifacts: eval\artifacts\t11_notif_read_fail.png, eval\artifacts\t11_notif_read_ui.xml, eval\artifacts\t11_notif_read_logcat.txt
 
