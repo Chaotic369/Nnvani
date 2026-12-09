@@ -60,7 +60,7 @@ private class EdgeGlowDrawable(private val color: Int, private val depth: Float)
         val b = bounds; if (b.isEmpty) return
         val l = b.left.toFloat(); val t = b.top.toFloat(); val r = b.right.toFloat(); val bt = b.bottom.toFloat()
         val clamp = android.graphics.Shader.TileMode.CLAMP
-        val peak = 0x6A
+        val peak = 0x3E
         val pos = floatArrayOf(0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f)
         val fall = floatArrayOf(1f, 0.57f, 0.28f, 0.10f, 0.02f, 0f)
         val cols = IntArray(6) { androidx.core.graphics.ColorUtils.setAlphaComponent(color, (peak * fall[it]).toInt()) }
@@ -85,6 +85,84 @@ class OverlayManager(private val ctx: Context) {
     private var liveText: TextView? = null
     private var liveOrb: OrbView? = null
     private var liveCap: View? = null
+    private var liveTalkRow: View? = null
+    private var liveTimerBox: LinearLayout? = null
+    private var liveTimerLabel: TextView? = null
+    private var liveTimerClock: TextView? = null
+    private var liveTimerBtns: LinearLayout? = null
+    private var liveTimerPauseBtn: SvgIconView? = null
+    private class SvgIconView(c: Context, d: String) : View(c) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 2f
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        private var path: android.graphics.Path = androidx.core.graphics.PathParser.createPathFromPathData(d)
+        private val mtx = android.graphics.Matrix()
+        private val scaled = android.graphics.Path()
+        fun setPath(d: String) {
+            path = androidx.core.graphics.PathParser.createPathFromPathData(d)
+            invalidate()
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val w = (width - paddingLeft - paddingRight).coerceAtLeast(1).toFloat()
+            val h = (height - paddingTop - paddingBottom).coerceAtLeast(1).toFloat()
+            val sz = minOf(w, h)
+            val s = sz / 24f
+            mtx.reset()
+            mtx.setScale(s, s)
+            mtx.postTranslate(paddingLeft + (w - sz) / 2f, paddingTop + (h - sz) / 2f)
+            path.transform(mtx, scaled)
+            paint.strokeWidth = (2f * s).coerceAtLeast(1.5f)
+            canvas.drawPath(scaled, paint)
+        }
+    }
+    private val SVG_PAUSE = "M9 5v14M15 5v14"
+    private val SVG_PLAY = "M7 5l12 7-12 7z"
+    private val SVG_RESTART = "M4 12a8 8 0 1 0 2.3-5.6M4 4v5h5"
+    private val SVG_STOP = "M6 6l12 12M18 6L6 18"
+    private val SVG_BLACKOUT = "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"
+    private var timerModeOn = false
+    private var liveTalking = false
+    private var lastLiveMode = ORB_IDLE
+    private val idleToTimer = Runnable { liveTalking = false; syncMainTimerVisibility() }
+    private fun fadeSwap(v: View?, show: Boolean) {
+        if (v == null) return
+        val want = if (show) "show" else "hide"
+        if (v.tag == want) return
+        v.tag = want
+        v.animate().cancel()
+        if (show) {
+            if (v.visibility != View.VISIBLE) { v.alpha = 0f; v.visibility = View.VISIBLE }
+            v.animate().alpha(1f).setDuration(220L).start()
+        } else if (v.visibility == View.VISIBLE) {
+            v.animate().alpha(0f).setDuration(180L).withEndAction { if (v.tag == "hide") v.visibility = View.GONE }.start()
+        }
+    }
+    private fun syncMainTimerVisibility() {
+        val showTimer = timerModeOn && !liveTalking
+        fadeSwap(liveTimerBox, showTimer)
+        fadeSwap(liveTalkRow, !showTimer)
+    }
+    fun ensureMainOverlayForTimer(onEnd: () -> Unit) = main.post {
+        if (liveView == null) showLive(onEnd = onEnd)
+    }
+    fun updateMainTimer(visible: Boolean, label: String, clock: String, paused: Boolean, done: Boolean) = main.post {
+        timerModeOn = visible
+        liveTimerLabel?.apply { text = label; visibility = if (label.isBlank()) View.GONE else View.VISIBLE }
+        liveTimerClock?.text = clock
+        liveTimerPauseBtn?.apply { setPath(if (paused) SVG_PLAY else SVG_PAUSE); visibility = if (done) View.GONE else View.VISIBLE }
+        syncMainTimerVisibility()
+    }
+    private var liveParams: WindowManager.LayoutParams? = null
+    private var liveOrbOffset: Int = 0
+    /** Screen anchor (x, y, orbOffsetPx, heightPx) of the main Live orb overlay, or null if hidden. */
+    fun liveAnchor(): IntArray? {
+        val v = liveView ?: return null; val p = liveParams ?: return null
+        return intArrayOf(p.x, p.y, liveOrbOffset, v.height)
+    }
     private var dragTarget: TextView? = null
     private val accent: Int get() = runCatching { androidx.core.graphics.ColorUtils.blendARGB(Color.parseColor(VaniApp.get(ctx).latestPrefs.accent), Color.BLACK, 0.45f) }.getOrDefault(Color.parseColor("#5B21B6"))
     @Volatile private var accentLight = Color.parseColor("#F0ABFC")
@@ -156,7 +234,7 @@ class OverlayManager(private val ctx: Context) {
         val c = svc ?: ctx
         val dm = ctx.resources.displayMetrics
         val pad = dp(8); val big = dp(190); val small = dp(style.orb) * 3 / 4; val endX = dp(10); val endY = dp(84)
-        val orb = OrbView(c)
+        val orb = OrbView(c).apply { liveActive = true }
         val acc = runCatching { Color.parseColor(VaniApp.get(ctx).latestPrefs.accent) }.getOrDefault(Color.parseColor("#E879F9"))
         val accDark = androidx.core.graphics.ColorUtils.blendARGB(acc, Color.BLACK, 0.45f)
         val accHi = androidx.core.graphics.ColorUtils.blendARGB(acc, Color.WHITE, 0.25f)
@@ -183,7 +261,7 @@ class OverlayManager(private val ctx: Context) {
                                 setStroke(dp(1), Color.parseColor(if (style.outline) "#66F0ABFC" else "#33C084FC"))
             }
             background = null
-                        addView(tv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            tv.maxWidth = capW; addView(tv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         val target = TextView(c).apply {
             text = "✕"; gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 22f; alpha = 0f; visibility = View.GONE
@@ -200,58 +278,140 @@ class OverlayManager(private val ctx: Context) {
             val tcx = dm.widthPixels / 2f; val tcy = dm.heightPixels - dp(56) - dp(34).toFloat()
             return kotlin.math.hypot(ocx - tcx, ocy - tcy) < dp(80)
         }
-        val root = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; alpha = 0f
-                        setPadding(pad, pad, pad, pad)
-                                    background = GradientDrawable().apply {
-                                        shape = GradientDrawable.RECTANGLE
-                                        cornerRadius = dp(style.radius).toFloat()
-                                        setColor(Color.BLACK)
-                                        setAlpha(style.opacity.coerceIn(0, 100) * 255 / 100)
-                                    }
-            addView(orb, LinearLayout.LayoutParams(small, small))
-            addView(cap, LinearLayout.LayoutParams(capW, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(4) })
-        }
         val p = lp(Gravity.TOP or Gravity.START, 0).apply {
+            flags = flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             x = endX - pad; y = endY - pad
         }
         val startX = p.x; val startY = p.y
-        // drag + tap on the orb once it is small
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
-        orb.setOnTouchListener { _, e ->
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = p.x; oy = p.y; moved = false }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (e.rawX - sx).toInt(); val dy = (e.rawY - sy).toInt()
-                    if (!moved && kotlin.math.abs(dx) + kotlin.math.abs(dy) > 12) {
-                        moved = true
-                        if (dragTarget == null) runCatching { wm()?.addView(target, tp); dragTarget = target }
-                        target.visibility = View.VISIBLE; target.animate().alpha(1f).setDuration(160).start()
+        var tapCount = 0; var lastTapMs = 0L
+        val root = object : LinearLayout(c) {
+            override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = e.rawX; sy = e.rawY; ox = p.x; oy = p.y; moved = false
+                        return false
                     }
-                    if (moved) {
-                        p.x = (ox + dx).coerceIn(0, dm.widthPixels - dp(60)); p.y = (oy + dy).coerceIn(0, dm.heightPixels - dp(70))
-                        runCatching { wm()?.updateViewLayout(root, p) }
-                        val on = overTarget(root, p)
-                        if (on != targetOn) {
-                            targetOn = on
-                            target.animate().scaleX(if (on) 1.3f else 1f).scaleY(if (on) 1.3f else 1f).setDuration(120).start()
-                            (target.background as? GradientDrawable)?.setColor(if (on) liveAccent else androidx.core.graphics.ColorUtils.setAlphaComponent(androidx.core.graphics.ColorUtils.blendARGB(liveAccent, Color.BLACK, 0.45f), 0xE6))
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (e.rawX - sx).toInt(); val dy = (e.rawY - sy).toInt()
+                        if (!moved && kotlin.math.abs(dx) + kotlin.math.abs(dy) > 12) {
+                            moved = true
+                            if (dragTarget == null) runCatching { wm()?.addView(target, tp); dragTarget = target }
+                            target.visibility = View.VISIBLE; target.animate().alpha(1f).setDuration(160).start()
+                            return true
                         }
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    val close = moved && targetOn && e.action == MotionEvent.ACTION_UP
-                    removeDragTarget(); targetOn = false
-                    if (close) onEnd()
-                    else if (!moved && e.action == MotionEvent.ACTION_UP) { cap.animate().cancel(); if (cap.visibility == View.VISIBLE) cap.animate().alpha(0f).setDuration(160).withEndAction { cap.visibility = View.GONE }.start() else { cap.visibility = View.VISIBLE; cap.animate().alpha(1f).setDuration(200).start() } }
+                return false
+            }
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = e.rawX; sy = e.rawY; ox = p.x; oy = p.y; moved = false
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (e.rawX - sx).toInt(); val dy = (e.rawY - sy).toInt()
+                        if (!moved && kotlin.math.abs(dx) + kotlin.math.abs(dy) > 12) {
+                            moved = true
+                            if (dragTarget == null) runCatching { wm()?.addView(target, tp); dragTarget = target }
+                            target.visibility = View.VISIBLE; target.animate().alpha(1f).setDuration(160).start()
+                        }
+                        if (moved) {
+                            val maxX = (dm.widthPixels - width.coerceAtLeast(dp(60))).coerceAtLeast(0)
+                            val maxY = (dm.heightPixels - height.coerceAtLeast(dp(70))).coerceAtLeast(0)
+                            p.x = (ox + dx).coerceIn(0, maxX); p.y = (oy + dy).coerceIn(0, maxY)
+                            runCatching { wm()?.updateViewLayout(this, p) }
+                            val on = overTarget(this, p)
+                            if (on != targetOn) {
+                                targetOn = on
+                                target.animate().scaleX(if (on) 1.3f else 1f).scaleY(if (on) 1.3f else 1f).setDuration(120).start()
+                                (target.background as? GradientDrawable)?.setColor(if (on) liveAccent else androidx.core.graphics.ColorUtils.setAlphaComponent(androidx.core.graphics.ColorUtils.blendARGB(liveAccent, Color.BLACK, 0.45f), 0xE6))
+                            }
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val close = moved && targetOn && e.action == MotionEvent.ACTION_UP
+                        removeDragTarget(); targetOn = false
+                        if (close) {
+                            onEnd()
+                        } else if (!moved && e.action == MotionEvent.ACTION_UP) {
+                            val now = android.os.SystemClock.uptimeMillis()
+                            tapCount = if (now - lastTapMs <= 600L) tapCount + 1 else 1
+                            lastTapMs = now
+                            if (tapCount >= 4) {
+                                tapCount = 0
+                                BlackoutOverlay.enterBlackoutFromMain()
+                            } else if (timerModeOn && !liveTalking) {
+                                liveTimerBtns?.let { b -> b.visibility = if (b.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+                            } else {
+                                cap.animate().cancel()
+                                if (cap.visibility == View.VISIBLE) cap.animate().alpha(0f).setDuration(160).withEndAction { cap.visibility = View.GONE }.start()
+                                else { cap.visibility = View.VISIBLE; cap.animate().alpha(1f).setDuration(200).start() }
+                            }
+                        }
+                        return true
+                    }
                 }
-            }; true
+                return super.onTouchEvent(e)
+            }
+        }.apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; alpha = 0f
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(style.radius).toFloat()
+                setColor(Color.BLACK)
+                setAlpha(style.opacity.coerceIn(0, 100) * 255 / 100)
+            }
+            val wJson = runCatching { org.json.JSONObject(VaniApp.get(ctx).latestPrefs.widgets) }.getOrNull()
+            val wTimeCol = runCatching { Color.parseColor(wJson?.optString("time", "#FF453A") ?: "#FF453A") }.getOrDefault(Color.parseColor("#FF453A"))
+            val wLabelCol = runCatching { Color.parseColor(wJson?.optString("label", "#FFFFFF") ?: "#FFFFFF") }.getOrDefault(Color.argb(225, 255, 255, 255))
+            val wTimeSz = (wJson?.optDouble("size", 28.0)?.toFloat() ?: 28f).coerceIn(24f, 42f)
+            val tLabel = TextView(c).apply { setTextColor(wLabelCol); textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE; typeface = android.graphics.Typeface.DEFAULT_BOLD; includeFontPadding = false }
+            val tClock = TextView(c).apply { setTextColor(wTimeCol); textSize = wTimeSz; typeface = android.graphics.Typeface.DEFAULT_BOLD; includeFontPadding = false; letterSpacing = 0.02f }
+            fun mkSvgBtn(pathD: String, desc: String, onClick: () -> Unit) = SvgIconView(c, pathD).apply {
+                contentDescription = desc
+                alpha = 0.85f
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+                layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(6) }
+                setOnClickListener { onClick() }
+            }
+            val tPause = mkSvgBtn(SVG_PAUSE, "Pause") { BlackoutOverlay.togglePause() }
+            val tBtns = LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = View.GONE
+                addView(tPause)
+                addView(mkSvgBtn(SVG_RESTART, "Restart") { BlackoutOverlay.restartTimer() })
+                addView(mkSvgBtn(SVG_STOP, "Cancel") { BlackoutOverlay.close() })
+                addView(mkSvgBtn(SVG_BLACKOUT, "Blackout") { BlackoutOverlay.enterBlackoutFromMain() })
+            }
+            val tBox = LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE
+                minimumWidth = dp(104)
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                addView(tLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(2) })
+                addView(tClock, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                addView(tBtns, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            }
+            val talkRow = LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(orb, LinearLayout.LayoutParams(small, small))
+                addView(cap, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(4) })
+            }
+            val slot = android.widget.FrameLayout(c).apply {
+                addView(talkRow, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START))
+                addView(tBox, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL))
+            }
+            liveTalkRow = talkRow; liveTimerBox = tBox; liveTimerLabel = tLabel; liveTimerClock = tClock; liveTimerBtns = tBtns; liveTimerPauseBtn = tPause
+            addView(slot, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        runCatching { wm()?.addView(root, p); liveView = root; liveText = tv; liveOrb = orb; liveCap = cap } .onFailure { return@post }
+        runCatching { wm()?.addView(root, p); liveView = root; liveText = tv; liveOrb = orb; liveCap = cap; liveParams = p; liveOrbOffset = pad + small + dp(4) } .onFailure { return@post }
         root.alpha = 1f
-                if (BlackoutOverlay.black) root.visibility = View.INVISIBLE
-                cap.visibility = View.VISIBLE
+        if (BlackoutOverlay.black) root.visibility = View.INVISIBLE
+        cap.visibility = View.VISIBLE
         cap.alpha = 1f
+        syncMainTimerVisibility()
         return@post
 
         // 1) fade in (orb grows slightly), 2) hold, 3) shrink + glide to the corner, 4) caption fades in
@@ -300,7 +460,17 @@ class OverlayManager(private val ctx: Context) {
     }
     private fun removeDragTarget() { dragTarget?.let { t -> t.animate().cancel(); runCatching { wm()?.removeView(t) } }; dragTarget = null }
     /** Current live status line (what Vani is doing now); the Chat tab shows it as a working or loading bar. */
-    fun updateLive(text: String) { LiveStatus.text.value = text; drawLive(text); BlackoutOverlay.ai(text) }
+    fun updateLive(text: String) {
+        LiveStatus.text.value = text; drawLive(text); BlackoutOverlay.ai(text)
+        if (text.startsWith("You:") || text.startsWith("Vani:") || text.startsWith("▶")) {
+            main.post {
+                liveTalking = true; syncMainTimerVisibility()
+                main.removeCallbacks(idleToTimer)
+                val holdMs = if (text.startsWith("Vani:")) maxOf(2800L, text.length * 65L) else 3000L
+                if (lastLiveMode != ORB_SPEAKING) main.postDelayed(idleToTimer, holdMs)
+            }
+        }
+    }
         fun blackoutChanged(on: Boolean) { main.post { if (on) hideEdgeGlow(); liveView?.visibility = if (on) View.INVISIBLE else View.VISIBLE } }
 
     private fun drawLive(text: String) = main.post {
@@ -318,7 +488,15 @@ class OverlayManager(private val ctx: Context) {
     }
     /** 0 connecting / idle, 1 listening, 2 speaking, 3 working. */
     fun setLiveMode(m: Int) {
-        liveOrb?.mode = m; BlackoutOverlay.speaking(m == ORB_SPEAKING); orbGlow(m == ORB_SPEAKING)
+        LiveStatus.mode.value = m; lastLiveMode = m
+        liveOrb?.mode = m; BlackoutOverlay.mode(m); BlackoutOverlay.speaking(m == ORB_SPEAKING); orbGlow(m == ORB_SPEAKING)
+        main.post {
+            if (m == ORB_SPEAKING || m == ORB_WORKING) {
+                liveTalking = true; main.removeCallbacks(idleToTimer); syncMainTimerVisibility()
+            } else if (timerModeOn) {
+                main.removeCallbacks(idleToTimer); main.postDelayed(idleToTimer, 2200L)
+            }
+        }
         main.post { if (m == ORB_SPEAKING && liveView != null && !BlackoutOverlay.black) showEdgeGlow() else hideEdgeGlow() }
     }
     private var glowAnim: android.animation.ValueAnimator? = null
@@ -339,7 +517,8 @@ class OverlayManager(private val ctx: Context) {
                 start()
             }
         }
-        private var edgeGlow: View? = null
+    private var edgeGlow: View? = null
+    private var edgeGlowAnim: android.animation.ObjectAnimator? = null
         private val passCount = java.util.concurrent.atomic.AtomicInteger(0)
         private val hideCount = java.util.concurrent.atomic.AtomicInteger(0)
         private val savedVis = HashMap<View, Int>()
@@ -383,17 +562,27 @@ class OverlayManager(private val ctx: Context) {
 
         private fun showEdgeGlow() {
         if (edgeGlow != null || !canDraw()) return
-        val v = View(svc ?: ctx).apply { background = EdgeGlowDrawable(liveAccent, dp(70).toFloat()); alpha = 0f }
+        val v = View(svc ?: ctx).apply { background = EdgeGlowDrawable(liveAccent, dp(42).toFloat()); alpha = 0f }
         val glp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             if (svc != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT
         )
-        if (runCatching { wm()?.addView(v, glp) }.isSuccess) { edgeGlow = v; v.animate().alpha(1f).setDuration(250).start() }
+        if (runCatching { wm()?.addView(v, glp) }.isSuccess) {
+            edgeGlow = v
+            edgeGlowAnim?.cancel()
+            edgeGlowAnim = android.animation.ObjectAnimator.ofFloat(v, "alpha", 0.25f, 0.72f).apply {
+                duration = 1100L
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                start()
+            }
+        }
     }
     private fun hideEdgeGlow() {
         val v = edgeGlow ?: return
         edgeGlow = null
+        edgeGlowAnim?.cancel(); edgeGlowAnim = null
         v.animate().cancel()
         runCatching { wm()?.removeView(v) }
     }
@@ -404,12 +593,12 @@ class OverlayManager(private val ctx: Context) {
             liveAccent = c
             liveOrb?.accent = c
             LiveStatus.text.value.takeIf { it.isNotBlank() }?.let { drawLive(it) }
-            if (edgeGlow != null) edgeGlow?.background = EdgeGlowDrawable(c, dp(70).toFloat())
+            if (edgeGlow != null) edgeGlow?.background = EdgeGlowDrawable(c, dp(42).toFloat())
         }
     /** Audio level 0..1 from the microphone or Vani's voice, any thread. */
     fun pushLiveLevel(l: Float) { liveOrb?.push(l); BlackoutOverlay.level(l) }
-    private fun removeLiveNow() { glowAnim?.cancel(); glowAnim = null; hideEdgeGlow(); removeDragTarget(); liveView?.let { v -> v.animate().cancel(); runCatching { wm()?.removeView(v) } }; liveView = null; liveText = null; liveOrb = null; liveCap = null }
-    fun hideLive() { LiveStatus.text.value = ""; BlackoutOverlay.ai(""); hideLiveView() }
+    private fun removeLiveNow() { glowAnim?.cancel(); glowAnim = null; hideEdgeGlow(); removeDragTarget(); liveView?.let { v -> v.animate().cancel(); runCatching { wm()?.removeView(v) } }; main.removeCallbacks(idleToTimer); liveView = null; liveText = null; liveOrb = null; liveCap = null; liveTimerBox = null; liveTimerLabel = null; liveTimerClock = null; liveTimerBtns = null; liveTimerPauseBtn = null; liveTalkRow = null; liveParams = null; liveOrbOffset = 0 }
+    fun hideLive() { LiveStatus.text.value = ""; LiveStatus.mode.value = 0; BlackoutOverlay.ai(""); hideLiveView() }
 
     private fun hideLiveView() = main.post {
         val v = liveView ?: return@post
@@ -431,4 +620,5 @@ class OverlayManager(private val ctx: Context) {
 /** The live status line as a flow, so the page can show progress while Vani works or loads (see MainActivity). */
 object LiveStatus {
     val text = kotlinx.coroutines.flow.MutableStateFlow("")
+    val mode = kotlinx.coroutines.flow.MutableStateFlow(0)
 }

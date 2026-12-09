@@ -633,7 +633,7 @@ html.tint #bgfx,html.tint #edgefx,html.tint::before{filter:hue-rotate(var(--hue)
 .cps{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(127,127,127,.5)}
 .cps:active{transform:scale(.9)}
 .cpem{grid-column:1/-1;font-size:12px;opacity:.5}
-</style></head><body>
+</style><style>button[data-a="liveEng"][data-id="system"]{display:none!important}</style></head><body>
 <div id="ph">
  <div id="banner">Browser preview · sample data. The real app talks to your phone.</div>
   <div id="edgefx" aria-hidden="true"></div>
@@ -804,7 +804,7 @@ function turn(){paths.forEach((p,i)=>p.setAttribute('transform','rotate('+(spin*
 function frame(now){const home=$('home').classList.contains('on');
 if(document.hidden||now-last<(home?31:95)){requestAnimationFrame(frame);return}
 const dt=Math.min(.1,(now-(last||now))/1000);last=now;t+=dt;
-speed+=(((ph.classList.contains('musicon')||ph.classList.contains('speaking')||performance.now()<tapUntil||(holdPt&&holdOrb))?6:$('orb').classList.contains('live')?3:1)-speed)*Math.min(1,dt*2);spin+=dt*speed;
+speed+=(((ph.classList.contains('liveon')||$('orb').classList.contains('live')||ph.classList.contains('musicon')||ph.classList.contains('speaking')||performance.now()<tapUntil||(holdPt&&holdOrb))?6:1)-speed)*Math.min(1,dt*2.8);spin+=dt*speed;
 const e=Math.min(1,dt*4);if(T){m.x+=(T.x-m.x)*e;m.y+=(T.y-m.y)*e}m.s+=((T?1:0)-m.s)*e;
 waves.forEach(w=>{w.r+=dt*130;w.a*=Math.exp(-dt/1.4)});waves=waves.filter(w=>w.a>.03);
 beams.forEach(function(b){b.p+=dt*1.1});beams=beams.filter(function(b){return b.p<1.17});
@@ -861,7 +861,7 @@ function endDrag(e){if(dragId===e.pointerId)dragId=null}
 window.addEventListener('pointerup',endDrag);window.addEventListener('pointercancel',endDrag);
 document.addEventListener('click',function(e){if(dMoved>8){e.stopPropagation();e.preventDefault();dMoved=0}},true);
 })();
-ph.addEventListener('pointerdown',function(e){if($('orb').contains(e.target)){tapUntil=performance.now()+1200;var ob=$('orb');ob.classList.add('sq');clearTimeout(ob._sq);ob._sq=setTimeout(function(){ob.classList.remove('sq')},2200)}});
+ph.addEventListener('pointerdown',function(e){if($('orb').contains(e.target)){tapUntil=performance.now()+1200;var ob=$('orb');ob.classList.add('sq');clearTimeout(ob._sq);ob._sq=setTimeout(function(){if(!ph.classList.contains('liveon'))ob.classList.remove('sq')},2200)}});
 function holdSpawn(){}
 function holdEnd(){holdPt=null}
 ph.addEventListener('pointerdown',function(e){holdPt=at(e);holdOrb=$('orb').contains(e.target);if(holdOrb)holdSpawn()});
@@ -874,7 +874,7 @@ var amt=0,prevT=0,until=0;
 ph.addEventListener('pointerdown',function(e){if($('orb').contains(e.target))until=performance.now()+1600});
 return function(h){base(h);
 var now=performance.now(),dt=Math.min(.05,(now-(prevT||now))/1000);prevT=now;
-var on=(holdPt&&holdOrb)||now<until||$('orb').classList.contains('sq');
+var on=ph.classList.contains('liveon')||$('orb').classList.contains('live')||(holdPt&&holdOrb)||now<until||$('orb').classList.contains('sq');
 amt+=((on?1:0)-amt)*Math.min(1,dt*(on?4:1.5));
 if(amt<.005)return;
 var R=h.R,g=x.createRadialGradient(h.x,h.y,R*.9,h.x,h.y,R*2.6);
@@ -984,7 +984,7 @@ function pendingCard(p){
 function applyIn(s,inp){const f=t=>t==null?t:t.replace(VAR,(m,k)=>inp[k.trim()]!=null?inp[k.trim()]:m);return {...s,value:f(s.value),target:s.target?{...s.target,text:f(s.target.text),contentDesc:f(s.target.contentDesc)}:s.target}}
 function renderHome(){
   const a=S.asst||{log:[]};
-  $('orb').classList.toggle('live',!!a.listening);$('wv').style.visibility=a.listening?'visible':'hidden';
+  $('orb').classList.toggle('live',!!(a.listening||S.live));$('wv').style.visibility=(a.listening||S.live)?'visible':'hidden';
   $('stat').textContent=a.listening&&a.heard?'“'+a.heard+'”':(a.status&&a.status!=='Idle · tap the mic or use a trigger'?a.status:'Idle');
   $('trig').textContent=trigText();
   let h='';
@@ -1749,7 +1749,7 @@ function lsHtml(s){
    +s.entries.slice(-80).map(e=>'<div class="mut"><b>'+(e.kind==='you'?'You':e.kind==='vani'?'Vani':e.kind==='info'?'•':e.ok?'✓':'✕')+'</b> '+esc(e.text)+'</div>').join('')+'</details>';
 }
 function renderLive(){
-  const b=$('livebtn');if(b)b.innerHTML=ic(S.live?'stop':'wave')+' '+(S.live?'End Live mode':'Start Live mode');
+  const b=$('livebtn');if(b)b.innerHTML=ic(S.live?'stop':'wave')+' '+(S.live?'End Live mode':'Start Live mode');const ob=$('orb');if(ob){ob.classList.toggle('live',!!S.live);ob.classList.toggle('sq',!!S.live)}$('ph').classList.toggle('liveon',!!S.live);
     const lc=$('lcap');if(lc){lc.classList.toggle('on',!!S.live);lc.innerHTML=S.live?'<b>Live chat is on</b><span>Just speak or type. Vani listens, answers and acts. Tap the orb to mute or unmute.</span>':'<b>Live chat</b><span>Tap Start Live mode and talk to Vani. Your conversation appears in AI Chat.</span>'}
   const el=$('lsess');if(el)el.innerHTML=S.ls.length?S.ls.slice(0,6).map(lsHtml).join(''):'No live sessions yet.';
 }
@@ -1757,7 +1757,7 @@ async function loadSkills(){try{const l=(await native('liveSkills'))||[];S.learn
 ACT.skillDel=async d=>{try{await native('liveSkillDelete',{id:d.id})}catch(e){fail(e)}loadSkills()};
 async function loadLive(){try{S.ls=(await native('liveSessions'))||[]}catch(e){}renderLive();loadSkills()}
 let spT=0,spEnd=0;
-function setGlow(ms){clearTimeout(spT);spEnd=ms?Date.now()+ms:0;$('ph').classList.toggle('speaking',!!ms);if(ms)spT=setTimeout(()=>setGlow(0),ms)}
+function setGlow(ms){clearTimeout(spT);spEnd=ms?Date.now()+ms:0;const rep=!!ms||(S.live&&S.liveMode===2);$('ph').classList.toggle('speaking',rep);if(ms)spT=setTimeout(()=>setGlow(0),ms)}
 function vaniGlow(d){
   const v=l=>l.filter(e=>e.kind==='vani'),o=v(S.lchat||[]),n=v(d),last=d[d.length-1];
   if(!S.live||(last&&last.kind==='you'))return setGlow(0);
@@ -1767,7 +1767,7 @@ function vaniGlow(d){
   const c=n.length<=o.length&&a.startsWith(b)?a.length-b.length:a.length;
   setGlow(Math.min(30000,Math.max(1200,Math.max(0,spEnd-Date.now())+c*65)));
 }
-EV.live=d=>{const was=S.live;S.live=!!d;if(!S.live)setGlow(0);renderLive();renderChat();renderSettings();if(was&&!S.live)loadLive()};
+EV.liveMode=d=>{S.liveMode=Number(d)||0;const rep=S.live&&S.liveMode===2;if(rep)clearTimeout(spT);$('ph').classList.toggle('speaking',rep)};EV.live=d=>{const was=S.live;S.live=!!d;if(!S.live){S.liveMode=0;setGlow(0)}renderLive();renderChat();renderSettings();if(was&&!S.live)loadLive()};
 EV.liveMic=d=>{S.liveMic=!!d;renderChat()};
 EV.liveChat=d=>{d=d||[];vaniGlow(d);S.lchat=d;renderChat()};
 EV.liveStatus=d=>{S.lstat=d||'';const w=$('lstat');if(w){w.hidden=!(S.live&&S.lstat);const t=$('lstxt');if(t)t.textContent=S.lstat}};
@@ -1840,8 +1840,8 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
     '@media(prefers-reduced-motion:reduce){.np,.npx,.nph .npb{transition:none!important}}',
     '#orb{transition:transform 2.2s cubic-bezier(.45,0,.25,1),filter 2.2s ease!important}',
     '#orb:active{transform:none!important}',
-    '#orb.sq{transition:transform 1.6s cubic-bezier(.45,0,.25,1),filter 1.6s ease!important;transform:scale(.9)!important;filter:drop-shadow(0 0 2px var(--ac))!important}',
-    '#orb.sq .geo,#orb:active .geo{opacity:.85!important;stroke-width:.8;filter:none!important}',
+    '#orb.sq,#ph.liveon #orb{transition:transform .55s cubic-bezier(.45,0,.25,1),filter .55s ease!important;transform:scale(.88)!important;filter:drop-shadow(0 0 18px color-mix(in srgb,var(--ac) 75%,transparent))!important}',
+    '#orb.sq .geo,#ph.liveon #orb .geo,#orb:active .geo{opacity:1!important;stroke-width:.9;filter:drop-shadow(0 0 6px var(--ac))!important}',
     '.npxb{justify-self:end;margin-right:2px;width:34px;height:34px;display:grid;place-items:center;background:none!important;padding:0;opacity:.6}',
     '.npxb:active{opacity:1}',
     '.npxb svg.i{width:18px;height:18px;color:#fff}',

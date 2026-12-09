@@ -147,7 +147,7 @@ class SettingsRepo(private val ctx: Context) {
             p[K.gKey] != null, p[K.pKey] != null, p[K.wakeModel] ?: "", p[K.ext] ?: true, p[K.liveModel] ?: DEFAULT_LIVE_MODEL,
             p[K.wakeEngine] ?: "porcupine", p[K.owwThr] ?: 0.5f,
             p[K.oOpacity] ?: 80, p[K.oBg] ?: "#000000", p[K.oText] ?: 14.5f, p[K.oRadius] ?: 24, p[K.oOrb] ?: 66, p[K.oOutline] ?: false, p[K.voiceOut] ?: "speaker", p[K.autoSave] ?: true, p[K.accent] ?: "#E879F9", p[K.oWidth] ?: 180,
-            p[K.liveEngine] ?: "cloud", p[K.localSpeak] ?: true, p[K.localOffline] ?: false, p[K.localTranscribe] ?: false, p[K.askSend] ?: false, p[K.autoRead] ?: true, p[K.searchBrowser] ?: "chrome", p[K.vaniFirst] ?: false, p[K.smartTranscribe] ?: true, p[K.turbo] ?: false,
+            (p[K.liveEngine]?.let { if (it == "system") "local" else it } ?: "cloud"), p[K.localSpeak] ?: true, p[K.localOffline] ?: false, p[K.localTranscribe] ?: false, p[K.askSend] ?: false, p[K.autoRead] ?: true, p[K.searchBrowser] ?: "chrome", p[K.vaniFirst] ?: false, p[K.smartTranscribe] ?: true, p[K.turbo] ?: false,
             ap, p[K.vaultPw] != null, rules, p[K.widgets] ?: "{}")
     }
     suspend fun edit(f: (MutablePreferences) -> Unit) { ctx.store.edit { f(it) } }
@@ -166,8 +166,8 @@ class SettingsRepo(private val ctx: Context) {
         suspend fun setVoiceOutput(v: String) = edit { it[K.voiceOut] = if (v == "earpiece") "earpiece" else "speaker" }
         suspend fun setLiveModel(v: String) = edit { it[K.liveModel] = v.trim().removePrefix("models/") }
     suspend fun setOverlayWidth(v: Int) = edit { it[K.oWidth] = v.coerceIn(120, 260) }
-        suspend fun setLiveEngine(v: String) = edit { it[K.liveEngine] = if (v == "local" || v == "system") v else "cloud" }
-        suspend fun setWidgets(v: String) = edit { it[K.widgets] = v.take(2000) }
+    suspend fun setLiveEngine(v: String) = edit { it[K.liveEngine] = if (v == "local") "local" else "cloud" }
+    suspend fun setWidgets(v: String) = edit { it[K.widgets] = v.take(2000) }
     suspend fun setLocalSpeak(v: Boolean) = edit { it[K.localSpeak] = v }
     suspend fun setLocalOffline(v: Boolean) = edit { it[K.localOffline] = v }
     suspend fun setLocalTranscribe(v: Boolean) = edit { it[K.localTranscribe] = v }

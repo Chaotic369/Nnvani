@@ -68,6 +68,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
     }
+    androidResources { noCompress += listOf("onnx", "task", "tflite", "bin") }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 dependencies {
@@ -89,6 +90,7 @@ dependencies {
     implementation(libs.porcupine)
     implementation(libs.tflite)
     implementation(libs.mlkit.text)
+    implementation("com.google.mediapipe:tasks-genai:0.10.22")
     implementation(files(sherpaAar))
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

@@ -588,5 +588,71 @@
         "name"
       ]
     }
+  },
+  {
+    "name": "switch_mode",
+    "description": "Switches the active Live voice mode between Gemini Live (intelligence/cloud) and Local (fastest offline mode), restarting the session immediately.",
+    "parameters": {
+      "type": "OBJECT",
+      "properties": {
+        "mode": {
+          "type": "STRING",
+          "description": "'cloud' for Gemini Live / intelligence mode, or 'local' for fastest local mode."
+        }
+      },
+      "required": ["mode"]
+    }
+  },
+  {
+    "name": "vani_settings",
+    "description": "Reads or changes any Vani app setting immediately. Use action='list', 'get', or 'set'.",
+    "parameters": {
+      "type": "OBJECT",
+      "properties": {
+        "action": {
+          "type": "STRING",
+          "description": "'list', 'get', or 'set'"
+        },
+        "key": {
+          "type": "STRING",
+          "description": "Setting key: liveEngine, localOffline, localSpeak, voiceOutput, silenceSec, vaniFirst, autoReadScreen, askBeforeSend, autoSaveTasks, autoPinPay, confirmRisky, turboSteps, floatingButton, wakeEnabled, wakeEngine, volumeDoubleDown, volumeUpDown, searchBrowser, accent, overlayOpacity, overlayBg, overlayText, overlayRadius, overlayOrb, overlayOutline, model, liveModel"
+        },
+        "value": {
+          "type": "STRING",
+          "description": "New value when action='set'"
+        }
+      },
+      "required": ["action"]
+    }
+  },
+  {
+    "name": "window_manage",
+    "description": "Controls split screen, floating freeform windows, swapping/shifting top & bottom apps, replacing an app in its split slot, opening an app in the bottom split, and saving/reopening split app pairs.",
+    "parameters": {
+      "type": "OBJECT",
+      "properties": {
+        "action": {
+          "type": "STRING",
+          "description": "open_split, save_split, open_saved_split, list_splits, delete_split, open_floating, open_bottom, swap, shift, replace, or status"
+        },
+        "app1": {
+          "type": "STRING",
+          "description": "Primary app (top app for split, target app for floating/bottom/shift, or existing app to replace)"
+        },
+        "app2": {
+          "type": "STRING",
+          "description": "Secondary app (bottom app for split, or new app for replace)"
+        },
+        "position": {
+          "type": "STRING",
+          "description": "'top' or 'bottom' for shift/replace"
+        },
+        "name": {
+          "type": "STRING",
+          "description": "Saved split pair name (e.g. 'study mode')"
+        }
+      },
+      "required": ["action"]
+    }
   }
 ]

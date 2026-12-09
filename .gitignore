@@ -1,2 +1,4 @@
 watch.bat
 *.apk
+*.aar
+*.task
