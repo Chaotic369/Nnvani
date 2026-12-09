@@ -424,17 +424,17 @@ class WebBridge(private val a: MainActivity) {
                         "externalTriggers" -> s.setExternal(v.boolean)
             "model" -> s.setModel(v.content)
                         "liveModel" -> s.setLiveModel(v.content)
-            "overlayOpacity" -> s.setOverlayOpacity(v.float.toInt())
-            "overlayBg" -> s.setOverlayBg(v.content)
-            "overlayText" -> s.setOverlayText(v.float)
-            "overlayRadius" -> s.setOverlayRadius(v.float.toInt())
-                        "overlayWidth" -> s.setOverlayWidth(v.float.toInt())
-            "overlayOrb" -> s.setOverlayOrb(v.float.toInt())
-            "overlayOutline" -> s.setOverlayOutline(v.boolean)
+            "overlayOpacity" -> { s.setOverlayOpacity(v.float.toInt()); app.overlay.applyPrefs(s.prefs.first()) }
+            "overlayBg" -> { s.setOverlayBg(v.content); app.overlay.applyPrefs(s.prefs.first()) }
+            "overlayText" -> { s.setOverlayText(v.float); app.overlay.applyPrefs(s.prefs.first()) }
+            "overlayRadius" -> { s.setOverlayRadius(v.float.toInt()); app.overlay.applyPrefs(s.prefs.first()) }
+            "overlayWidth" -> { s.setOverlayWidth(v.float.toInt()); app.overlay.applyPrefs(s.prefs.first()) }
+            "overlayOrb" -> { s.setOverlayOrb(v.float.toInt()); app.overlay.applyPrefs(s.prefs.first()) }
+            "overlayOutline" -> { s.setOverlayOutline(v.boolean); app.overlay.applyPrefs(s.prefs.first()) }
             "voiceOutput" -> s.setVoiceOutput(v.content)
-                        "widgets" -> s.setWidgets(v.content)
+            "widgets" -> { s.setWidgets(v.content); app.overlay.applyPrefs(s.prefs.first()) }
             "autoSaveTasks" -> s.setAutoSaveTasks(v.boolean)
-            "accent" -> { s.setAccent(v.content); app.overlay.refreshAccent(s.prefs.first().accent) }
+            "accent" -> { s.setAccent(v.content); app.overlay.applyPrefs(s.prefs.first()) }
             "wakeEnabled" -> { s.setWake(v.boolean); if (v.boolean) WakeControl.start(a, s.prefs.first().wakeEngine) else WakeControl.stop(a) }
             "wakeEngine" -> { s.setWakeEngine(v.content); val p = s.prefs.first(); if (p.wakeEnabled) WakeControl.start(a, p.wakeEngine) }
             "owwThreshold" -> s.setOwwThreshold(v.float)

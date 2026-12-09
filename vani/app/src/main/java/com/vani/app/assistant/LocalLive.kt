@@ -152,7 +152,7 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
             system = live.systemText(EXTRA)
             tools = live.declarations()
             if (speakOn) initTts(prefs.voiceOutput)
-            startLocalLlmInit(token)
+            if (offlineOnly || app.settings.geminiKey().isNullOrBlank()) startLocalLlmInit(token)
 
             Log.i(TAG, "Auto-started Vani fast local mode (offlineOnly=$offlineOnly, sttTier=$sttTier)")
             live.onLocalReady(token)
@@ -386,6 +386,27 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
         }
     }
 
+    private val sttWatchdog = Runnable {
+        if (!active || !ready || !wantMic) return@Runnable
+        Log.w(TAG, "STT watchdog resetting hung recognizer (isListening=$isListening)")
+        runCatching { recognizer?.cancel(); recognizer?.destroy() }
+        recognizer = null
+        isListening = false
+        partialHandled = false
+        live.micOn.value = false
+        scheduleListen(100L)
+    }
+
+    fun ensureListening() {
+        if (!active || !ready || !wantMic) return
+        mainHandler.post {
+            if (active && ready && wantMic && !isListening) {
+                partialHandled = false
+                startListening()
+            }
+        }
+    }
+
     private fun startListening() {
         if (isListening || !active || !ready || !wantMic) return
         isListening = true
@@ -398,13 +419,16 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
                 recognizer = SpeechRecognizer.createSpeechRecognizer(app).apply {
                     setRecognitionListener(object : RecognitionListener {
                         override fun onReadyForSpeech(params: Bundle?) {
+                            mainHandler.removeCallbacks(sttWatchdog)
                             live.micOn.value = true
                             if (!isSpeaking) {
                                 app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
                             }
                         }
 
-                        override fun onBeginningOfSpeech() {}
+                        override fun onBeginningOfSpeech() {
+                            mainHandler.removeCallbacks(sttWatchdog)
+                        }
 
                         override fun onRmsChanged(rmsdB: Float) {
                             val lvl = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
@@ -415,9 +439,12 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
 
                         override fun onEndOfSpeech() {
                             live.micOn.value = false
+                            mainHandler.removeCallbacks(sttWatchdog)
+                            mainHandler.postDelayed(sttWatchdog, 6000L)
                         }
 
                         override fun onError(error: Int) {
+                            mainHandler.removeCallbacks(sttWatchdog)
                             isListening = false
                             live.micOn.value = false
 
@@ -436,21 +463,22 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
                                 Log.w(TAG, "SpeechRecognizer error=$error -> falling back to sttTier=$sttTier")
                                 runCatching { recognizer?.destroy() }
                                 recognizer = null
-                                if (active && wantMic) scheduleListen(120L)
+                                if (active && wantMic) scheduleListen(80L)
                                 return
                             }
 
-                            if (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                            if (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_AUDIO) {
                                 runCatching { recognizer?.destroy() }
                                 recognizer = null
                             }
                             if (partialHandled) return
                             Log.w(TAG, "SpeechRecognizer error=$error (tier=$sttTier)")
-                            val delayMs = if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) 60L else 400L
+                            val delayMs = if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) 40L else 250L
                             if (active && wantMic) scheduleListen(delayMs)
                         }
 
                         override fun onResults(results: Bundle?) {
+                            mainHandler.removeCallbacks(sttWatchdog)
                             isListening = false
                             live.micOn.value = false
                             if (partialHandled) return
@@ -460,22 +488,32 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
                             val rawNorm = normalizeCmd(text)
                             if (text.isEmpty() || isSelfEcho(text, isFinal = true)) {
                                 if (text.isNotEmpty()) Log.i(TAG, "Echo ignored (final): '$text'")
-                                if (active && wantMic) scheduleListen(50L)
+                                if (active && wantMic) scheduleListen(40L)
                                 return
                             }
                             val stripped = rescueFastCommand(normalizeCmd(stripEchoPrefix(text, isFinal = true)))
                             if (stripped.isEmpty() || echoNormalize(stripped).matches(Regex("^[0-9\\s]+(?:am|pm)?$"))) {
                                 Log.i(TAG, "Noise ignored (final): '$text'")
-                                if (active && wantMic) scheduleListen(50L)
+                                if (active && wantMic) scheduleListen(40L)
                                 return
                             }
                             Log.i(TAG, if (stripped != rawNorm) "STT heard: $stripped (from '$text')" else "STT heard: $text")
                             val mySeq = ++turnSeq
                             turnJob?.cancel()
                             turnJob = live.scope.launch {
-                                live.speechReplace("you", stripped)
-                                live.flushSpeech()
-                                handleVoiceUtterance(stripped, mySeq, typed = false)
+                                try {
+                                    live.speechReplace("you", stripped)
+                                    live.flushSpeech()
+                                    handleVoiceUtterance(stripped, mySeq, typed = false)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (t: Throwable) {
+                                    Log.e(TAG, "handleVoiceUtterance failed (final): ${t.message}", t)
+                                    app.overlay.updateLive("ERR: ${t.message?.take(80) ?: t.javaClass.simpleName}")
+                                    app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+                                } finally {
+                                    if (active && wantMic && !isListening && mySeq == turnSeq) scheduleListen(30L)
+                                }
                             }
                         }
 
@@ -490,9 +528,15 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
                             val cleaned = rescueFastCommand(normalizeCmd(stripEchoPrefix(text, isFinal = false)))
                             if (cleaned.isEmpty()) return
 
-                            // Full-duplex 120ms barge-in during TTS
-                            if (isSpeaking) {
+                            val inBlackout = com.vani.app.executor.BlackoutOverlay.black
+                            val isStop = STOP.matches(cleaned)
+                            val gatePassed = inBlackout || !app.latestPrefs.vaniFirst ||
+                                VaniGate.strip(cleaned) != null ||
+                                (System.currentTimeMillis() - live.askedAt <= 20_000L)
+
+                            if (isSpeaking && (isStop || gatePassed)) {
                                 Log.i(TAG, "Barge-in cut: '$cleaned'")
+                                mainHandler.removeCallbacks(ttsWatchdog)
                                 lastSpokenText = currentSpeakingText
                                 lastSpokenEndMs = System.currentTimeMillis()
                                 runCatching { tts?.stop() }
@@ -500,43 +544,56 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
                                 currentSpeakingText = ""
                             }
 
-                            // Non-blocking WORKING barge-in
-                            val mySeq = ++turnSeq
-                            turnJob?.cancel()
-
-                            live.speechReplace("you", cleaned)
-
-                            if (STOP.matches(cleaned)) {
+                            if (isStop) {
                                 partialHandled = true
+                                turnSeq++
+                                turnJob?.cancel()
+                                live.speechReplace("you", cleaned)
                                 app.overlay.updateLive("Stopped.")
                                 app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
                                 runCatching { recognizer?.cancel() }
                                 isListening = false
-                                scheduleListen(120L)
+                                scheduleListen(60L)
                                 return
                             }
 
-                            if (app.latestPrefs.vaniFirst && VaniGate.strip(cleaned) == null && System.currentTimeMillis() - live.askedAt > 20_000L) {
-                                return
+                            if (turnJob?.isActive != true) {
+                                live.speechReplace("you", cleaned)
                             }
-                            val effective = if (app.latestPrefs.vaniFirst) {
+
+                            if (!gatePassed) return
+
+                            val effective = if (app.latestPrefs.vaniFirst && !inBlackout) {
                                 VaniGate.strip(cleaned)?.ifBlank { return } ?: cleaned
-                            } else cleaned
+                            } else {
+                                VaniGate.strip(cleaned)?.ifBlank { cleaned } ?: cleaned
+                            }
 
-                            // Don't prematurely fire on partial if user is chaining ("flash on and ...")
                             if (effective.endsWith(" and") || effective.endsWith(" then") || effective.contains(" and ") || effective.contains(" then ")) {
                                 return
                             }
 
                             if (isPartialFastHit(effective)) {
                                 partialHandled = true
+                                val mySeq = ++turnSeq
+                                turnJob?.cancel()
                                 Log.i(TAG, "Partial fast-path hit: $effective")
                                 runCatching { recognizer?.cancel() }
                                 isListening = false
                                 turnJob = live.scope.launch {
-                                    live.speechReplace("you", effective)
-                                    live.flushSpeech()
-                                    handleVoiceUtterance(effective, mySeq, typed = false)
+                                    try {
+                                        live.speechReplace("you", effective)
+                                        live.flushSpeech()
+                                        handleVoiceUtterance(effective, mySeq, typed = false)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (t: Throwable) {
+                                        Log.e(TAG, "handleVoiceUtterance failed (partial): ${t.message}", t)
+                                        app.overlay.updateLive("ERR: ${t.message?.take(80) ?: t.javaClass.simpleName}")
+                                        app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+                                    } finally {
+                                        if (active && wantMic && !isListening && mySeq == turnSeq) scheduleListen(30L)
+                                    }
                                 }
                             }
                         }
@@ -547,15 +604,17 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
             }
             val intent = buildSttIntent(sttTier)
             partialHandled = false
+            mainHandler.removeCallbacks(sttWatchdog)
+            mainHandler.postDelayed(sttWatchdog, 5500L)
             Log.i(TAG, "STT listening (tier=$sttTier)...")
             runCatching { recognizer?.startListening(intent) }.onFailure {
+                mainHandler.removeCallbacks(sttWatchdog)
                 isListening = false
                 Log.w(TAG, "startListening failed: ${it.message}")
-                scheduleListen(300L)
+                scheduleListen(200L)
             }
         }
     }
-
     private fun bestAlt(alts: List<String>): String {
         if (alts.size < 2) return alts.firstOrNull().orEmpty()
         val m = app.repo.matcherNow()
@@ -744,6 +803,13 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
     }
 
     private suspend fun tryVaniModeOrSetting(norm: String): Boolean {
+        suspend fun applySetting(key: String, value: String): Boolean {
+            val res = live.handleVaniSetting("set", key, value)
+            Log.i(TAG, "Fast-path Vani setting: $key=$value -> $res")
+            say(res)
+            return true
+        }
+
         val wantsSwitch = Regex("\\b(switch|change|go|use|enable|turn on|start|set)\\b").containsMatchIn(norm) ||
             norm in setOf("gemini", "gemini mode", "gemini live", "intelligence mode", "intelligence", "fastest mode", "fastest local", "fast mode", "local mode", "fast local")
 
@@ -751,7 +817,7 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
             if (Regex("\\b(intelligence|gemini(?:\\s+live|\\s+mode)?|cloud\\s+mode)\\b").containsMatchIn(norm)) {
                 Log.i(TAG, "Fast-path mode switch -> Gemini Live (cloud): $norm")
                 say("Switching to Gemini intelligence mode.")
-                delay(450L)
+                delay(120L)
                 live.switchEngine("cloud")
                 return true
             }
@@ -762,8 +828,88 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
             }
         }
 
-        val on = Regex("\\b(turn on|enable|switch on|on karo|set .* on|set .* true)\\b").containsMatchIn(norm)
-        val off = Regex("\\b(turn off|disable|switch off|off karo|band karo|set .* off|set .* false)\\b").containsMatchIn(norm)
+        // Reset overlay / widgets
+        if (Regex("\\breset\\b.*\\boverlay\\b").containsMatchIn(norm)) return applySetting("resetOverlay", "true")
+        if (Regex("\\breset\\b.*\\bwidget").containsMatchIn(norm)) return applySetting("resetWidgets", "true")
+
+        // Color changes for timer text, label, transcription/caption, overlay bg, or accent/theme
+        val colorWords = listOf(
+            "purple", "blue", "cyan", "teal", "green", "gold", "yellow", "orange", "red", "pink",
+            "violet", "indigo", "sky", "lime", "magenta", "crimson", "maroon", "brown", "lavender",
+            "mint", "aqua", "turquoise", "navy", "coral", "peach", "salmon", "rose", "amber",
+            "silver", "white", "black", "gray", "grey", "default"
+        )
+        val hexMatch = Regex("#[0-9a-f]{6}\\b").find(norm)?.value
+        val colorHit = hexMatch ?: colorWords.firstOrNull { Regex("\\b$it\\b").containsMatchIn(norm) }
+        val wantsColor = Regex("\\b(colou?r|theme|accent|tint|paint)\\b").containsMatchIn(norm) ||
+            (colorHit != null && Regex("\\b(change|set|make|turn)\\b").containsMatchIn(norm) &&
+                Regex("\\b(timer|countdown|stopwatch|clock|label|transcription|transcript|caption|subtitle|text|overlay|background|bg|card|orb|theme|accent)\\b").containsMatchIn(norm))
+        if (colorHit != null && wantsColor && !Regex("\\bblack\\s*(out|mode)\\b").containsMatchIn(norm)) {
+            val targetKey = when {
+                Regex("\\blabel\\b").containsMatchIn(norm) -> "timerLabelColor"
+                Regex("\\b(timer|countdown|stopwatch|clock)\\b").containsMatchIn(norm) -> "timerColor"
+                Regex("\\b(transcription|transcript|caption|captions|subtitle|subtitles)\\b").containsMatchIn(norm) -> "captionColor"
+                Regex("\\b(background|bg|card\\s*colou?r)\\b").containsMatchIn(norm) -> "overlayBg"
+                Regex("\\btext\\b").containsMatchIn(norm) -> "captionColor"
+                else -> "accent"
+            }
+            return applySetting(targetKey, colorHit)
+        }
+
+        // Corners / radius (round / pixel / square / sharp / number)
+        if (Regex("\\b(corners?|radius)\\b").containsMatchIn(norm)) {
+            val valStr = when {
+                Regex("\\b(pixel|square|sharp|flat)\\b").containsMatchIn(norm) -> "pixel"
+                Regex("\\bround(ed)?\\b").containsMatchIn(norm) -> "round"
+                else -> Regex("\\d+").find(norm)?.value
+            }
+            if (valStr != null) {
+                val k = if (norm.contains("music")) "musicRadius" else "overlayRadius"
+                return applySetting(k, valStr)
+            }
+        }
+
+        // Numeric or relative size/opacity/width/darkness/silence controls
+        fun sizeVal(s: String): String? = when {
+            Regex("\\b(bigger|larger|increase|up|more|wider|darker)\\b").containsMatchIn(s) -> "bigger"
+            Regex("\\b(smaller|decrease|down|less|narrower|lighter)\\b").containsMatchIn(s) -> "smaller"
+            Regex("\\b(small|tiny|minimum)\\b").containsMatchIn(s) -> "small"
+            Regex("\\b(medium|normal|default)\\b").containsMatchIn(s) -> "medium"
+            Regex("\\b(large|big|maximum)\\b").containsMatchIn(s) -> "large"
+            Regex("\\binstant\\b").containsMatchIn(s) -> "instant"
+            else -> Regex("\\d+(?:\\.\\d+)?").find(s)?.value
+        }
+
+        if (Regex("\\b(orb|ord|or)\\s*(size|side|site)\\b").containsMatchIn(norm) ||
+            (Regex("\\b(orb|ord)\\b").containsMatchIn(norm) && Regex("\\b(bigger|smaller|larger|small|medium|large|size|side)\\b").containsMatchIn(norm))) {
+            sizeVal(norm)?.let { return applySetting("overlayOrb", it) }
+        }
+        if (Regex("\\b(timer|countdown|stopwatch|clock)\\b").containsMatchIn(norm) &&
+            Regex("\\b(size|font|bigger|smaller|larger|small|medium|large)\\b").containsMatchIn(norm)) {
+            sizeVal(norm)?.let { return applySetting("timerSize", it) }
+        }
+        if (Regex("\\b(transcription|transcript|caption|overlay)\\b").containsMatchIn(norm) &&
+            Regex("\\b(text\\s*size|font|size|bigger|smaller|larger)\\b").containsMatchIn(norm) && !norm.contains("width")) {
+            sizeVal(norm)?.let { return applySetting("overlayText", it) }
+        }
+        if (Regex("\\b(overlay|caption|card)\\b").containsMatchIn(norm) &&
+            Regex("\\b(width|wider|narrower)\\b").containsMatchIn(norm)) {
+            sizeVal(norm)?.let { return applySetting("overlayWidth", it) }
+        }
+        if (Regex("\\b(opacity|transparency)\\b").containsMatchIn(norm)) {
+            sizeVal(norm)?.let { return applySetting(if (norm.contains("music")) "musicOpacity" else "overlayOpacity", it) }
+        }
+        if (Regex("\\b(black\\s*out|black\\s*mode)\\b").containsMatchIn(norm) &&
+            Regex("\\b(darkness|dim|opacity)\\b").containsMatchIn(norm)) {
+            sizeVal(norm)?.let { return applySetting("blackoutDim", it) }
+        }
+        if (Regex("\\bsilence\\b").containsMatchIn(norm) && Regex("\\b(set|change|make|instant|\\d)\\b").containsMatchIn(norm)) {
+            sizeVal(norm)?.let { return applySetting("silenceSec", it) }
+        }
+
+        // Boolean toggles (all app + overlay + blackout + widget toggles)
+        val on = Regex("\\b(turn on|enable|switch on|show|on karo|set .* on|set .* true)\\b").containsMatchIn(norm)
+        val off = Regex("\\b(turn off|disable|switch off|hide|off karo|band karo|set .* off|set .* false)\\b").containsMatchIn(norm)
         if (on || off) {
             val v = if (on && !off) "true" else "false"
             val key = when {
@@ -778,27 +924,30 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
                 norm.contains("turbo") -> "turboSteps"
                 norm.contains("floating button") -> "floatingButton"
                 norm.contains("wake word") -> "wakeEnabled"
+                norm.contains("outline") || norm.contains("overlay border") -> "overlayOutline"
+                norm.contains("blackout orb") || norm.contains("black mode orb") -> "blackoutOrb"
+                norm.contains("edge glow") || norm.contains("blackout glow") -> "edgeGlow"
+                norm.contains("music card") || norm.contains("music widget") -> "musicCard"
+                norm.contains("music pulse") || norm.contains("color pulse") -> "musicPulse"
+                norm.contains("external trigger") -> "externalTriggers"
+                norm.contains("volume double") -> "volumeDoubleDown"
+                norm.contains("volume up") -> "volumeUpDown"
                 else -> null
             }
-            if (key != null) {
-                val res = live.handleVaniSetting("set", key, v)
-                Log.i(TAG, "Fast-path Vani setting: $key=$v -> $res")
-                say(res)
-                return true
-            }
+            if (key != null) return applySetting(key, v)
         }
 
         if (Regex("\\b(earpiece|ear speaker)\\b").containsMatchIn(norm) && Regex("\\b(switch|use|change|set|output|voice)\\b").containsMatchIn(norm)) {
-            val res = live.handleVaniSetting("set", "voiceOutput", "earpiece")
-            say(res); return true
+            return applySetting("voiceOutput", "earpiece")
         }
         if (Regex("\\b(loudspeaker|speaker mode|voice output speaker)\\b").containsMatchIn(norm)) {
-            val res = live.handleVaniSetting("set", "voiceOutput", "speaker")
-            say(res); return true
+            return applySetting("voiceOutput", "speaker")
+        }
+        if (Regex("\\b(default browser|chrome)\\b").containsMatchIn(norm) && Regex("\\b(search|browser)\\b").containsMatchIn(norm) && Regex("\\b(use|set|switch|change)\\b").containsMatchIn(norm)) {
+            return applySetting("searchBrowser", if (norm.contains("default")) "default" else "chrome")
         }
         return false
     }
-
     // ---------------------------------------------------------------- Smart local intelligence helpers
     private fun tryLocalMath(norm: String): String? {
         val df = DecimalFormat("#.####")
@@ -930,21 +1079,27 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
     private suspend fun handleVoiceUtterance(rawText: String, mySeq: Int, typed: Boolean = false) {
         if (!active || mySeq != turnSeq) return
         var text = rawText.trim()
-        if (!typed && app.latestPrefs.vaniFirst && !STOP.matches(text)) {
+        val inBlackout = com.vani.app.executor.BlackoutOverlay.black
+        if (!typed && app.latestPrefs.vaniFirst && !inBlackout && !STOP.matches(text)) {
             val rest = VaniGate.strip(text)
             if (rest == null) {
                 if (System.currentTimeMillis() - live.askedAt > 20_000L) {
-                    scheduleListen(80L)
+                    Log.i(TAG, "vaniFirst gate ignored (say 'Vani ...'): '$text'")
+                    app.overlay.updateLive("Say \"Vani\" first…")
+                    scheduleListen(30L)
                     return
                 }
             } else if (rest.isEmpty()) {
+                live.askedAt = System.currentTimeMillis()
                 say("Yes?")
                 return
             } else {
                 text = rest
             }
+        } else if (inBlackout) {
+            VaniGate.strip(text)?.takeIf { it.isNotBlank() }?.let { text = it }
         }
-
+        live.askedAt = System.currentTimeMillis()
         if (STOP.matches(text)) {
             stopSpeaking()
             live.addEntry("info", "Stopped")
@@ -1082,7 +1237,7 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
                 lastToolSig = sig
                 app.overlay.updateLive("> $toolName")
                 val (ok, note) = live.runLocalTool(toolName, argsKtx)
-                if (toolName == "end_session") return
+                if (toolName == "end_session") return; if (toolName == "window_manage" && ok) { say(spoken(note, 140)); return }
                 val screen = runCatching { live.screenAfter(false, quick = true) }.getOrDefault("")
                 extraContext = "Tool($toolName) -> ok=$ok, result=${note.take(180)}" +
                     if (screen.isNotBlank()) "\nScreen:\n${screen.take(450)}" else ""
@@ -1198,6 +1353,10 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
                 history += res.content
                 if (res.text.isNotBlank()) say(res.text)
                 if (res.calls.isEmpty()) {
+                    if (res.text.isBlank()) {
+                        app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+                        scheduleListen(120L)
+                    }
                     if (allOk && step > 1) withContext(Dispatchers.IO) { runCatching { live.learnRepeat(userText) } }
                     return
                 }
@@ -1361,7 +1520,7 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
 
     // ---------------------------------------------------------------- Google TTS + 120ms full-duplex barge-in
     private fun initTts(voiceOut: String) {
-        runCatching { tts?.stop(); tts?.shutdown() }
+        if (tts != null) return
         ttsReady = false
         var engine: TextToSpeech? = null
         engine = TextToSpeech(app) { status ->
@@ -1390,14 +1549,27 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
         .replace(Regex("\\[([^\\]]*)]\\([^)]*\\)"), "$1").replace(Regex("https?://\\S+"), "")
         .replace(Regex("[*_`#>~|]+"), " ").replace(Regex("\\s+"), " ").trim()
 
+    private val ttsWatchdog = Runnable {
+        if (!isSpeaking) return@Runnable
+        Log.w(TAG, "TTS watchdog cleared stuck speaking state")
+        lastSpokenText = currentSpeakingText
+        lastSpokenEndMs = System.currentTimeMillis()
+        isSpeaking = false
+        currentSpeakingText = ""
+        if (active) app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+        if (active && ready && wantMic && !isListening) scheduleListen(40L)
+    }
+
     private fun speak(text: String) {
         val clean = cleanForSpeech(text)
+        speakOn = app.latestPrefs.localSpeak
         if (!speakOn || !ttsReady || clean.isEmpty()) {
+            if (speakOn && tts == null) initTts(app.latestPrefs.voiceOutput)
             app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
-            scheduleListen(120L)
+            scheduleListen(30L)
             return
         }
-        val e = tts ?: run { scheduleListen(120L); return }
+        val e = tts ?: run { scheduleListen(30L); return }
         val uttId = "vani_${System.currentTimeMillis()}"
         isSpeaking = true
         currentSpeakingText = clean
@@ -1405,6 +1577,7 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
             override fun onStart(id: String?) {}
             override fun onDone(id: String?) {
                 if (id != uttId) return
+                mainHandler.removeCallbacks(ttsWatchdog)
                 lastSpokenText = currentSpeakingText
                 lastSpokenEndMs = System.currentTimeMillis()
                 isSpeaking = false
@@ -1421,6 +1594,7 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
             @Deprecated("Deprecated in Java")
             override fun onError(id: String?) {
                 if (id != uttId) return
+                mainHandler.removeCallbacks(ttsWatchdog)
                 isSpeaking = false
                 currentSpeakingText = ""
                 mainHandler.post {
@@ -1433,8 +1607,17 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
             }
         })
         Log.i(TAG, "TTS speak: $clean")
-        e.speak(clean.take(3000), TextToSpeech.QUEUE_FLUSH, null, uttId)
-        // Re-arm mic 120ms into TTS for full-duplex barge-in
+        val rc = runCatching { e.speak(clean.take(3000), TextToSpeech.QUEUE_FLUSH, null, uttId) }.getOrDefault(TextToSpeech.ERROR)
+        if (rc != TextToSpeech.SUCCESS) {
+            mainHandler.removeCallbacks(ttsWatchdog)
+            isSpeaking = false
+            currentSpeakingText = ""
+            app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+            scheduleListen(30L)
+            return
+        }
+        mainHandler.removeCallbacks(ttsWatchdog)
+        mainHandler.postDelayed(ttsWatchdog, maxOf(6000L, clean.length * 110L).coerceAtMost(25_000L))
         mainHandler.postDelayed({
             if (active && ready && wantMic && isSpeaking && !isListening) {
                 partialHandled = false
@@ -1444,6 +1627,7 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
     }
 
     private fun stopSpeaking() {
+        mainHandler.removeCallbacks(ttsWatchdog)
         if (isSpeaking) {
             lastSpokenText = currentSpeakingText
             lastSpokenEndMs = System.currentTimeMillis()

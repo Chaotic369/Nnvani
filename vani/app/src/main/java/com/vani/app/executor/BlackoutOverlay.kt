@@ -3,6 +3,7 @@ package com.vani.app.executor
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -27,21 +28,22 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * Unified timer / stopwatch + fullscreen blackout controller.
- * - Normal mode: timer renders inside OverlayManager's main overlay.
- * - Blackout mode: stays open during non-screen actions (flashlight, volume, settings, timer),
- *   exits only for screen-changing actions, and streams live orb mode + mic level animations.
+ * Instant, zero-animation timer / stopwatch + fullscreen blackout controller.
+ * Caches the loaded blackout WebView in memory so re-entering blackout takes ~1 frame.
  */
 object BlackoutOverlay {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var prefsJob: Job? = null
+
     private var web: WebView? = null
     private var lp: WindowManager.LayoutParams? = null
+    private var cachedWeb: WebView? = null
+    private var cachedSvc: VaniAccessibilityService? = null
+    private var cachedReady = false
     private var ready = false
     private val queue = ArrayList<String>()
 
-    /** Only these screen-changing tools auto-exit blackout mode. Non-screen tools (flashlight, volume, timer, settings) stay in blackout. */
     private val SCREEN_TOOLS = setOf(
         "launch_app", "open_url", "open_settings", "window_manage",
         "tap_element", "tap_coordinates", "double_tap", "long_press",
@@ -59,8 +61,8 @@ object BlackoutOverlay {
     @Volatile private var lastMode = OverlayManager.ORB_IDLE
     private var lastPing = 0L
     private var lastLvlSent = 0L
+    private var lastLvlVal = -1f
 
-    // Shared timer state synced between main overlay and blackout WebView
     @Volatile var hasTimer = false
         private set
     @Volatile var timerType = "timer"
@@ -75,6 +77,11 @@ object BlackoutOverlay {
         private set
     @Volatile var timerDone = false
         private set
+
+    private var lastPushedClock = ""
+    private var lastPushedLabel = ""
+    private var lastPushedPaused = false
+    private var lastPushedDone = false
 
     private var tickerRunning = false
     private val tickRunnable = object : Runnable {
@@ -93,21 +100,27 @@ object BlackoutOverlay {
                 }, 2500L)
             }
             if (!black) {
-                svc()?.let { s ->
-                    VaniApp.get(s).overlay.updateMainTimer(
-                        visible = true,
-                        label = timerLabel,
-                        clock = if (timerDone) "Done" else formatMs(displayMs),
-                        paused = timerPausedAtMs > 0L,
-                        done = timerDone
-                    )
+                val clock = if (timerDone) "Done" else formatMs(displayMs)
+                val paused = timerPausedAtMs > 0L
+                if (clock != lastPushedClock || timerLabel != lastPushedLabel || paused != lastPushedPaused || timerDone != lastPushedDone) {
+                    lastPushedClock = clock; lastPushedLabel = timerLabel; lastPushedPaused = paused; lastPushedDone = timerDone
+                    svc()?.let { s ->
+                        VaniApp.get(s).overlay.updateMainTimer(
+                            visible = true, label = timerLabel, clock = clock, paused = paused, done = timerDone
+                        )
+                    }
                 }
             }
-            main.postDelayed(this, 250L)
+            main.postDelayed(this, if (timerPausedAtMs > 0L && !timerDone) 1000L else 500L)
         }
     }
 
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
+    }
+
     private fun startTicker() {
+        lastPushedClock = ""
         if (tickerRunning) return
         tickerRunning = true
         main.post(tickRunnable)
@@ -143,7 +156,7 @@ object BlackoutOverlay {
     fun command(op: String, seconds: String, label: String): String {
         val s = svc() ?: throw StepFailure("FAILED: the accessibility service is off.")
         val cleanLabel = label.trim().take(40)
-        return when (op.trim().lowercase()) {
+        return when (op.trim().lowercase(Locale.US)) {
             "timer" -> {
                 val sec = seconds.toDoubleOrNull()?.toLong()?.takeIf { it > 0 }
                     ?: throw StepFailure("FAILED: say how long the timer is.")
@@ -182,42 +195,33 @@ object BlackoutOverlay {
             "label" -> {
                 if (!hasTimer) throw StepFailure("FAILED: no Vani timer is running.")
                 timerLabel = cleanLabel
+                lastPushedClock = ""
                 if (black) runWeb("label(${JSONObject.quote(timerLabel)})")
                 "Label set"
             }
             "blackout", "black", "black_mode" -> {
                 active = true
-                main.post { setBlack(true) }
+                runOnMain { setBlack(true) }
                 "Blackout mode on"
             }
             "blackout_off", "black_off", "normal" -> {
                 if (!black) return "Blackout mode is already off"
-                main.post { setBlack(false) }
+                runOnMain { setBlack(false) }
                 "Blackout mode off"
             }
             "cancel", "stop" -> {
-                if (black && hasTimer) {
-                    clearTimerOnly()
-                    "Timer stopped"
-                } else {
-                    close()
-                    "Timer stopped"
-                }
+                if (black && hasTimer) { clearTimerOnly(); "Timer stopped" }
+                else { close(); "Timer stopped" }
             }
             else -> throw StepFailure("FAILED: unknown timer command '$op'.")
         }
     }
 
     private fun clearTimerOnly() {
-        hasTimer = false
-        timerDone = false
-        timerPausedAtMs = 0L
-        main.post {
-            main.removeCallbacks(tickRunnable)
-            tickerRunning = false
-            svc()?.let { s ->
-                VaniApp.get(s).overlay.updateMainTimer(visible = false, label = "", clock = "", paused = false, done = false)
-            }
+        hasTimer = false; timerDone = false; timerPausedAtMs = 0L; lastPushedClock = ""
+        runOnMain {
+            main.removeCallbacks(tickRunnable); tickerRunning = false
+            svc()?.let { VaniApp.get(it).overlay.updateMainTimer(false, "", "", false, false) }
             if (black) runWeb("clearTimer()")
         }
     }
@@ -225,41 +229,41 @@ object BlackoutOverlay {
     fun togglePause() {
         if (!hasTimer) return
         val now = System.currentTimeMillis()
-        if (timerPausedAtMs > 0L) {
-            timerFromMs += (now - timerPausedAtMs)
-            timerPausedAtMs = 0L
-        } else {
-            timerPausedAtMs = now
-        }
+        if (timerPausedAtMs > 0L) { timerFromMs += (now - timerPausedAtMs); timerPausedAtMs = 0L }
+        else timerPausedAtMs = now
+        lastPushedClock = ""
         if (black) pushTimerToWeb()
     }
 
     fun restartTimer() {
         if (!hasTimer) return
         val now = System.currentTimeMillis()
-        timerFromMs = now
-        timerDone = false
+        timerFromMs = now; timerDone = false
         if (timerPausedAtMs > 0L) timerPausedAtMs = now
+        lastPushedClock = ""
         if (black) pushTimerToWeb()
     }
 
     fun enterBlackoutFromMain() {
         if (!active) active = true
-        main.post { setBlack(true) }
+        runOnMain { setBlack(true) }
     }
 
     fun cancel(): Boolean { if (!active && !hasTimer) return false; close(); return true }
 
-    /** Streams live mic/voice amplitude to the blackout orb equalizer bars, and wakes orb over timer on speech. */
     fun level(l: Float) {
         if (!active || !black) return
         val clamped = l.coerceIn(0f, 1f)
         val n = System.currentTimeMillis()
         if (n - lastLvlSent >= 55L) {
-            lastLvlSent = n
-            runWeb("orbLvl(${"%.3f".format(Locale.US, clamped)})")
+            val quiet = clamped < 0.015f
+            if (!(quiet && lastLvlVal == 0f)) {
+                lastLvlSent = n
+                lastLvlVal = if (quiet) 0f else clamped
+                runWeb("orbLvl(${"%.3f".format(Locale.US, lastLvlVal)})")
+            }
         }
-        if (clamped >= 0.08f && n - lastPing >= 250L) {
+        if (clamped >= 0.08f && n - lastPing >= 300L) {
             lastPing = n
             runWeb("aiPing()")
         }
@@ -267,10 +271,9 @@ object BlackoutOverlay {
 
     fun speaking(on: Boolean) {
         if (!active || !black) return
-        runWeb("aiOn($on)"); runWeb("speak($on)")
+        runWeb("aiOn($on);speak($on)")
     }
 
-    /** Updates orb animation state (0=idle mic, 1=listening bars, 2=speaking bars, 3=working wave) without locking out idle timer. */
     fun mode(m: Int) {
         lastMode = m
         if (!active || !black) return
@@ -284,14 +287,14 @@ object BlackoutOverlay {
         if (text.startsWith("▶") || text.startsWith("> ")) {
             if (isScreenAction(text)) {
                 runWeb("aiOff()")
-                main.post { setBlack(false) }
+                runOnMain { setBlack(false) }
             }
             return
         }
         val ms = when {
             text.isBlank() -> 0
-            text.startsWith("Vani:") -> maxOf(2800, text.length * 65)
-            text.startsWith("You:") -> 3200
+            text.startsWith("Vani:") -> maxOf(2200, text.length * 55)
+            text.startsWith("You:") -> 2600
             else -> return
         }
         val who = when {
@@ -308,39 +311,42 @@ object BlackoutOverlay {
     }
 
     fun close() {
-        active = false
-        hasTimer = false
-        timerDone = false
-        timerPausedAtMs = 0L
-        main.post {
-            main.removeCallbacks(tickRunnable)
-            tickerRunning = false
-            svc()?.let { s ->
-                val ov = VaniApp.get(s).overlay
-                ov.updateMainTimer(visible = false, label = "", clock = "", paused = false, done = false)
+        active = false; hasTimer = false; timerDone = false; timerPausedAtMs = 0L; lastPushedClock = ""
+        runOnMain {
+            main.removeCallbacks(tickRunnable); tickerRunning = false
+            val s = svc()
+            s?.let {
+                val ov = VaniApp.get(it).overlay
+                ov.updateMainTimer(false, "", "", false, false)
                 if (black) { black = false; ov.blackoutChanged(false) }
-            }
-            destroyWebNow()
+            } ?: run { black = false }
+            detachWebNow(destroy = (s == null))
         }
     }
 
-    private fun destroyWebNow() {
+    private fun detachWebNow(destroy: Boolean) {
         prefsJob?.cancel(); prefsJob = null
-        web?.let { v -> runCatching { wm()?.removeView(v) }; v.destroy() }
-        web = null; lp = null; ready = false; queue.clear()
+        queue.clear()
+        val v = web
+        if (v != null) {
+            runCatching { v.evaluateJavascript("black(false)", null) }
+            runCatching { wm()?.removeView(v) }
+            runCatching { v.onPause() }
+        }
+        web = null; lp = null; ready = false
+        if (destroy) {
+            cachedWeb?.let { cv -> runCatching { cv.destroy() } }
+            cachedWeb = null; cachedSvc = null; cachedReady = false
+        }
     }
 
     private fun pushTimerToWeb() {
-        if (!hasTimer) {
-            runWeb("clearTimer()")
-            return
-        }
-        val js = "syncTimer(${JSONObject.quote(timerType)},$timerLenMs,$timerFromMs,$timerPausedAtMs,${JSONObject.quote(timerLabel)},$timerDone)"
-        runWeb(js)
+        if (!hasTimer) { runWeb("clearTimer()"); return }
+        runWeb("syncTimer(${JSONObject.quote(timerType)},$timerLenMs,$timerFromMs,$timerPausedAtMs,${JSONObject.quote(timerLabel)},$timerDone)")
     }
 
-    private fun runWeb(js: String) = main.post {
-        if (!active || !black) return@post
+    private fun runWeb(js: String) = runOnMain {
+        if (!active || !black) return@runOnMain
         ensureBlackoutWeb()
         if (ready) web?.evaluateJavascript(js, null) else queue.add(js)
     }
@@ -352,56 +358,95 @@ object BlackoutOverlay {
             var lastWdg = ""
             VaniApp.get(s).settings.prefs.collect { p ->
                 if (!black || !ready) return@collect
-                if (p.accent != lastAcc) {
-                    lastAcc = p.accent
-                    web?.evaluateJavascript("accent(${JSONObject.quote(p.accent)})", null)
-                }
-                if (p.widgets != lastWdg) {
-                    lastWdg = p.widgets
-                    web?.evaluateJavascript("wstyle(${JSONObject.quote(p.widgets)})", null)
-                }
+                if (p.accent != lastAcc) { lastAcc = p.accent; web?.evaluateJavascript("accent(${JSONObject.quote(p.accent)})", null) }
+                if (p.widgets != lastWdg) { lastWdg = p.widgets; web?.evaluateJavascript("wstyle(${JSONObject.quote(p.widgets)})", null) }
             }
         }
+    }
+
+    private fun makeParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START; x = 0; y = 0
+        if (android.os.Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    }
+
+    private fun initialDimColor(s: Context): Int {
+        val dim = runCatching { JSONObject(VaniApp.get(s).latestPrefs.widgets).optInt("dim", 100) }.getOrDefault(100).coerceIn(40, 100)
+        return Color.argb(dim * 255 / 100, 0, 0, 0)
+    }
+
+    private fun buildSyncScript(s: Context): String {
+        val prefs = VaniApp.get(s).latestPrefs
+        val d = s.resources.displayMetrics.density
+        val cx = (s.resources.displayMetrics.widthPixels / 2f / d) - 130f
+        val cy = (s.resources.displayMetrics.heightPixels * 0.36f / d)
+        val sb = StringBuilder()
+        sb.append("accent(").append(JSONObject.quote(prefs.accent)).append(");")
+        sb.append("wstyle(").append(JSONObject.quote(prefs.widgets)).append(");")
+        if (hasTimer) {
+            sb.append("syncTimer(").append(JSONObject.quote(timerType)).append(',').append(timerLenMs)
+                .append(',').append(timerFromMs).append(',').append(timerPausedAtMs).append(',')
+                .append(JSONObject.quote(timerLabel)).append(',').append(timerDone).append(");")
+        } else {
+            sb.append("clearTimer();")
+        }
+        sb.append("black(true,").append(cx).append(',').append(cy).append(");")
+        sb.append("orbMode(").append(lastMode).append(");")
+        if (lastMode == OverlayManager.ORB_SPEAKING) sb.append("speak(true);aiOn(true);")
+        return sb.toString()
     }
 
     private fun ensureBlackoutWeb() {
         if (web != null) return
         val s = svc() ?: return
+        val p = makeParams()
+
+        // Fast path: re-attach cached WebView in ~1 frame with zero HTML reload
+        val reused = cachedWeb
+        if (reused != null && cachedSvc === s && cachedReady) {
+            runCatching { reused.onResume() }
+            if (runCatching { wm()?.addView(reused, p) }.isSuccess) {
+                web = reused; lp = p; ready = true
+                reused.setBackgroundColor(0)
+                reused.evaluateJavascript(buildSyncScript(s), null)
+                queue.forEach { reused.evaluateJavascript(it, null) }; queue.clear()
+                startLivePrefsSync(s)
+                return
+            }
+            runCatching { reused.destroy() }
+            cachedWeb = null; cachedSvc = null; cachedReady = false
+        } else if (reused != null) {
+            runCatching { reused.destroy() }
+            cachedWeb = null; cachedSvc = null; cachedReady = false
+        }
+
+        // First open: paint exact dim color immediately on frame 0 while HTML finishes booting
         val v = WebView(s)
         v.settings.javaScriptEnabled = true
-        v.setBackgroundColor(0)
+        v.setBackgroundColor(initialDimColor(s))
         v.addJavascriptInterface(Bridge(s.applicationContext), "N")
         v.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
+                cachedReady = true
+                if (web !== view) return
                 ready = true
-                val prefs = VaniApp.get(s).latestPrefs
-                view.evaluateJavascript("accent(${JSONObject.quote(prefs.accent)})", null)
-                view.evaluateJavascript("wstyle(${JSONObject.quote(prefs.widgets)})", null)
-                if (hasTimer) {
-                    view.evaluateJavascript("syncTimer(${JSONObject.quote(timerType)},$timerLenMs,$timerFromMs,$timerPausedAtMs,${JSONObject.quote(timerLabel)},$timerDone)", null)
-                } else {
-                    view.evaluateJavascript("clearTimer()", null)
-                }
-                view.evaluateJavascript("orbMode($lastMode)", null)
-                if (lastMode == OverlayManager.ORB_SPEAKING) {
-                    view.evaluateJavascript("speak(true);aiOn(true)", null)
-                }
+                view.setBackgroundColor(0)
+                view.evaluateJavascript(buildSyncScript(s), null)
                 queue.forEach { view.evaluateJavascript(it, null) }; queue.clear()
                 startLivePrefsSync(s)
             }
         }
-        val p = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-            PixelFormat.TRANSLUCENT
-        )
-        p.gravity = Gravity.TOP or Gravity.START; p.x = 0; p.y = 0
-        if (android.os.Build.VERSION.SDK_INT >= 28) p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         v.loadUrl("file:///android_asset/overlay/blackout.html")
-        if (runCatching { wm()?.addView(v, p) }.isSuccess) { web = v; lp = p } else { v.destroy(); black = false }
+        if (runCatching { wm()?.addView(v, p) }.isSuccess) {
+            web = v; lp = p; cachedWeb = v; cachedSvc = s
+        } else {
+            v.destroy(); black = false
+        }
     }
 
     private fun setBlack(on: Boolean) {
@@ -410,26 +455,16 @@ object BlackoutOverlay {
         black = on
         VaniApp.get(s).overlay.blackoutChanged(on)
         if (on) {
+            VaniApp.get(s).live.onBlackoutEntered()
             ensureBlackoutWeb()
-            pushTimerToWeb()
-            val d = s.resources.displayMetrics.density
-            val cx = (s.resources.displayMetrics.widthPixels / 2f / d) - 130f
-            val cy = (s.resources.displayMetrics.heightPixels * 0.36f / d)
-            runWeb("black(true,$cx,$cy)")
-            runWeb("orbMode($lastMode)")
         } else {
-            web?.evaluateJavascript("black(false)", null)
-            main.postDelayed({
-                if (!black) {
-                    destroyWebNow()
-                    if (hasTimer) {
-                        VaniApp.get(s).overlay.ensureMainOverlayForTimer { close() }
-                        startTicker()
-                    } else {
-                        active = false
-                    }
-                }
-            }, 650L)
+            detachWebNow(destroy = false)
+            if (hasTimer) {
+                VaniApp.get(s).overlay.ensureMainOverlayForTimer { close() }
+                startTicker()
+            } else {
+                active = false
+            }
         }
     }
 
@@ -461,7 +496,8 @@ object BlackoutOverlay {
                     val b = md.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                         ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
                     val o = java.io.ByteArrayOutputStream()
-                    Bitmap.createScaledBitmap(b!!, 160, 160, true).compress(Bitmap.CompressFormat.JPEG, 80, o)
+                    val sb = Bitmap.createScaledBitmap(b!!, 144, 144, true)
+                    try { sb.compress(Bitmap.CompressFormat.JPEG, 75, o) } finally { if (sb !== b) sb.recycle() }
                     "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
                 }.getOrDefault("")
             }
@@ -481,24 +517,22 @@ object BlackoutOverlay {
         }
 
         @JavascriptInterface fun syncState(fromMs: Double, pausedAtMs: Double, done: Boolean, label: String) {
-            timerFromMs = fromMs.toLong()
-            timerPausedAtMs = pausedAtMs.toLong()
-            timerDone = done
-            timerLabel = label.take(40)
+            timerFromMs = fromMs.toLong(); timerPausedAtMs = pausedAtMs.toLong()
+            timerDone = done; timerLabel = label.take(40)
         }
 
-        @JavascriptInterface fun blackout(on: Boolean) { main.post { if (!on && !black && web != null) destroyWebNow() else setBlack(on) } }
+        @JavascriptInterface fun blackout(on: Boolean) { runOnMain { if (!on && !black && web != null) detachWebNow(false) else setBlack(on) } }
         @JavascriptInterface fun nav(cmd: String) {
-            main.post {
-                val s = svc() ?: return@post
+            runOnMain {
+                val s = svc() ?: return@runOnMain
                 val act = when (cmd) {
                     "back" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
                     "home" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
                     "recents" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
-                    else -> return@post
+                    else -> return@runOnMain
                 }
                 setBlack(false)
-                main.postDelayed({ runCatching { s.performGlobalAction(act) } }, 120L)
+                main.postDelayed({ runCatching { s.performGlobalAction(act) } }, 25L)
             }
         }
         @JavascriptInterface fun stop() { if (black && hasTimer) clearTimerOnly() else close() }
@@ -506,8 +540,8 @@ object BlackoutOverlay {
         @JavascriptInterface fun move(dx: Double, dy: Double) {}
         @JavascriptInterface fun pos(x: Double, y: Double) {}
         @JavascriptInterface fun focus(on: Boolean) {
-            main.post {
-                val p = lp ?: return@post
+            runOnMain {
+                val p = lp ?: return@runOnMain
                 p.flags = if (on) p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 update()
             }

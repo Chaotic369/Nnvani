@@ -760,12 +760,12 @@ $('orb').setAttribute('aria-label','Talk to Vani');
 const ph=$('ph'),cv=document.createElement('canvas');cv.id='bgfx';cv.setAttribute('aria-hidden','true');ph.prepend(cv);
 const x=cv.getContext('2d'),G=28,still=(matchMedia('(prefers-reduced-motion:reduce)').matches||!!(window.VaniNative&&VaniNative.powerSave()));let W=0,H=0,T=null,waves=[],t=0,last=0,col='',spin=0,speed=1;const m={x:0,y:0,s:0};
 function color(){col=getComputedStyle(ph).getPropertyValue('--red').trim()}
-function size(){const d=Math.min(1.25,window.devicePixelRatio||1);W=ph.clientWidth;H=ph.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);if(still)paint()}
+function size(){const d=1;W=ph.clientWidth;H=ph.clientHeight;cv.width=W;cv.height=H;x.setTransform(1,0,0,1,0,0);if(still)paint()}
 var SP=[.5,.32,.2];
-var TX=SP.map(function(_,n){var c=document.createElement('canvas');c.width=c.height=512;var q=c.getContext('2d'),inner=86+n*45;q.globalCompositeOperation='lighter';
-for(var i=0;i<80;i++){var u=Math.random(),rad=inner+u*80,a=Math.random()*Math.PI*2,len=.5+Math.random()*1.6,al=Math.sin(Math.PI*(.06+u*.9))*(.34-n*.08);
-q.strokeStyle=Math.random()>.6?'#e879f9':'#8b74e8';q.lineWidth=1+Math.random()*2.5;
-for(var j=0;j<24;j++){q.globalAlpha=al*Math.sin(Math.PI*(j+.5)/24);q.beginPath();q.arc(256,256,Math.min(rad,254),a+len*j/24,a+len*(j+1)/24);q.stroke()}}
+var TX=SP.map(function(_,n){var c=document.createElement('canvas');c.width=c.height=256;var q=c.getContext('2d'),inner=43+n*22.5;q.globalCompositeOperation='lighter';
+for(var i=0;i<64;i++){var u=Math.random(),rad=inner+u*40,a=Math.random()*Math.PI*2,len=.5+Math.random()*1.6,al=Math.sin(Math.PI*(.06+u*.9))*(.34-n*.08);
+q.strokeStyle=Math.random()>.6?'#e879f9':'#8b74e8';q.lineWidth=.6+Math.random()*1.3;
+for(var j=0;j<18;j++){q.globalAlpha=al*Math.sin(Math.PI*(j+.5)/18);q.beginPath();q.arc(128,128,Math.min(rad,127),a+len*j/18,a+len*(j+1)/18);q.stroke()}}
 return c});
 var HP=null,beams=[],DR=-.28,DT=.34,DRV=0,dragId=null,WN={cx:0,cy:0,p:[0,1,2,3,4,5,6,7,8].map(function(){return Math.random()*6.283185})};
 function beamPt(h,b,s){var c=Math.cos(.28),n=Math.sin(.28),dx=b.x-h.x,dy=b.y-h.y,u=dx*c-dy*n,v=dx*n+dy*c;
@@ -1170,14 +1170,15 @@ function trow(t,sub,k,on){return '<div class="row"><div class="sp"><div>'+t+'</d
 function ovOrbInner(){const q=(r,a)=>(50+r*Math.cos(a*Math.PI/180)).toFixed(1)+','+(50+r*Math.sin(a*Math.PI/180)).toFixed(1),rg=(r,m,k,o)=>{let z=[];for(let i=0;i<120;i++)z.push(q(r+m*Math.sin(k*i*Math.PI/60+o),i*3));return '<path d="M'+z.join(' L')+'Z"/>'};
   let a='',b='',c='';for(let i=0;i<4;i++)a+=rg(39,7,5,i*Math.PI/2);for(let i=0;i<3;i++)b+=rg(28,4,4,i*Math.PI*2/3);for(let i=0;i<12;i++)c+='<path d="M'+q(22,i*30)+' C'+q(31,i*30+34)+' '+q(40,i*30-4)+' '+q(49,i*30+30)+'"/>';
   return '<g fill="none" stroke="#f0abfc" stroke-width="0.6" stroke-linecap="round"><g class="ovr" style="animation-direction:reverse;animation-duration:16s">'+b+'</g><g class="ovr" style="animation-duration:48s">'+c+'</g></g><g fill="none" stroke="#f0abfc" stroke-width="1.2" stroke-linecap="round"><rect x="47.5" y="41.7" width="5" height="10" rx="2.5"/><path d="M44.2 48.3V50A5.8 5.8 0 0 0 55.8 50V48.3M50 55.8V58.3"/></g>'}
-function ovPrev(){const p=S.prefs,e=$('ovc'),o=$('ovo');if(!e||!o)return;const hx=(p.overlayBg||'#000000').replace('#',''),r=parseInt(hx.slice(0,2),16)||0,g=parseInt(hx.slice(2,4),16)||0,bl=parseInt(hx.slice(4,6),16)||0;
-  o.style.width=o.style.height=Math.round((p.overlayOrb||66)*.75)+'px';e.style.background='rgba('+r+','+g+','+bl+','+((p.overlayOpacity==null?80:p.overlayOpacity)/100)+')';
-  e.style.borderRadius=(p.overlayRadius||24)+'px';e.style.fontSize=((p.overlayText||14.5)*.85)+'px';e.style.maxWidth=Math.round((p.overlayWidth||180)*.75)+'px';e.style.flex='none';e.style.width=Math.round((p.overlayWidth||180)*.75)+'px';o.parentNode.style.right='auto';e.style.border=p.overlayOutline?'1px solid rgba(255,255,255,.33)':'0';
-  e.style.background='none';e.style.border='0';e.style.fontWeight='700';e.style.lineHeight='1.35';e.style.letterSpacing='.01em';e.style.setProperty('color',wdg().cap,'important');e.style.setProperty('-webkit-text-fill-color',wdg().cap,'important');e.style.padding='12px 18px';
-    const rw=o.parentNode;rw.style.position='relative';rw.style.isolation='isolate';rw.style.padding='0';rw.style.margin='0';rw.style.background='none';rw.style.boxShadow='none';rw.style.width='fit-content';rw.style.right='auto';rw.style.gap='0';
-      e.style.flex='none';e.style.width='auto';e.style.maxWidth=Math.round((p.overlayWidth||180)*.75)+'px';e.style.padding='4px 8px 4px 6px';
-      if(!rw.querySelector('.ovvg')){const vg=document.createElement('div');vg.className='ovvg';vg.style.cssText='position:absolute;inset:-10px;z-index:-1;pointer-events:none;background:rgba(0,0,0,.72);border-radius:0;-webkit-mask-image:linear-gradient(to right,transparent,#000 12px,#000 calc(100% - 12px),transparent),linear-gradient(to bottom,transparent,#000 12px,#000 calc(100% - 12px),transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 12px,#000 calc(100% - 12px),transparent),linear-gradient(to bottom,transparent,#000 12px,#000 calc(100% - 12px),transparent);mask-composite:intersect';rw.insertBefore(vg,rw.firstChild)}rw.style.background='rgba(0,0,0,'+((p.overlayOpacity==null?80:p.overlayOpacity)/100)+')';rw.style.borderRadius=(p.overlayRadius===0?0:18)+'px';rw.style.padding='8px';
-        e.innerHTML='<b style="color:#f0abfc">Vani:</b> I have saved the recommended video to your playlist.'}
+function ovPrev(){const p=S.prefs,e=$('ovc'),o=$('ovo');if(!e||!o)return;
+  const hx=(p.overlayBg||'#000000').replace('#',''),r=parseInt(hx.slice(0,2),16)||0,g=parseInt(hx.slice(2,4),16)||0,bl=parseInt(hx.slice(4,6),16)||0;
+  const op=(p.overlayOpacity==null?80:p.overlayOpacity)/100,rad=(p.overlayRadius==null?24:p.overlayRadius);
+  const rw=o.parentNode;
+  o.style.width=o.style.height=Math.round((p.overlayOrb||66)*.75)+'px';
+  rw.style.cssText='position:absolute;left:10px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:4px;width:fit-content;padding:8px;background:rgba('+r+','+g+','+bl+','+op+');border-radius:'+rad+'px;border:'+(p.overlayOutline?'1px solid rgba(240,171,252,.45)':'0');
+  e.style.cssText='flex:none;width:auto;max-width:'+Math.round((p.overlayWidth||180)*.75)+'px;font-size:'+((p.overlayText||14.5)*.85)+'px;font-weight:500;line-height:1.28;padding:4px 8px 4px 6px;text-shadow:0 1px 2px #0009';
+  e.style.setProperty('color',wdg().cap,'important');e.style.setProperty('-webkit-text-fill-color',wdg().cap,'important');
+  e.innerHTML='<b style="display:block;font-size:.75em;letter-spacing:.6px;color:'+ACCNOW+'">VANI</b>I have saved the recommended video to your playlist.'}
 function ovSl(l,id,v,mn,mx,st,u){return '<div class="row"><span class="sp">'+l+'</span><span class="mut" id="'+id+'v">'+v+u+'</span></div><input type="range" min="'+mn+'" max="'+mx+'" step="'+st+'" value="'+v+'" data-in="'+id+'" aria-label="'+l+'" style="width:100%">'}
 var WDEF={time:'#ff453a',label:'#ffffff',size:30,op:80,rad:24,dim:100,orb:true,glow:true,music:true,mop:5,mrad:24,pulse:true,cap:'#f8f5ff'};
 function wdg(){var o={};try{o=JSON.parse(S.prefs.widgets||'{}')}catch(e){}return Object.assign({},WDEF,o)}
@@ -1278,7 +1279,7 @@ function renderSettings(){
   h+=sec('Voice output','mic','<span class="albl">Play Vani’s voice through</span><div class="chips"><button class="chip'+(p.voiceOutput==='earpiece'?'':' p')+'" data-a="vout" data-id="speaker">Loudspeaker</button><button class="chip'+(p.voiceOutput==='earpiece'?' p':'')+'" data-a="vout" data-id="earpiece">Earpiece</button></div><div class="mut">Loudspeaker is louder and follows the media volume. If Vani hears itself or interrupts itself, lower the volume, use headphones, or switch to Earpiece. Headphones and Bluetooth are always used when connected. Applies the next time you start Live mode.</div>');
   h+=sec('Sending and speed','spark',trow('Ask before sending messages','Off: a clear request (“send the screenshot to Raja”) goes straight through with no card. On: Vani asks you once first. Applies the next time you start Live mode.','askBeforeSend',!!p.askBeforeSend)
     +trow('Read the screen before each reply','Local live mode. On: Vani reads the screen before answering, which is more accurate but adds about half a second to a second. Off: faster; Vani reads the screen only when it needs to.','autoReadScreen',p.autoReadScreen!==false)
-    +'<span class="albl">Web searches open in</span><div class="chips"><button class="chip'+(p.searchBrowser==='default'?' p':'')+'" data-a="searchBrowser" data-id="chrome">Google in Chrome</button><button class="chip'+(p.searchBrowser==='default'?'':' p')+'" data-a="searchBrowser" data-id="default">Default browser</button></div>'
+    +'<span class="albl">Web searches open in</span><div class="chips"><button class="chip'+(p.searchBrowser==='default'?'':' p')+'" data-a="searchBrowser" data-id="chrome">Google in Chrome</button><button class="chip'+(p.searchBrowser==='default'?' p':'')+'" data-a="searchBrowser" data-id="default">Default browser</button></div>'
     +'<div class="mut">Searches go to Google through the browser, not the Google search API. If Chrome is not installed, the default browser is used.</div>');
   h+=sec('Learning','spark',trow('Auto-save successful tasks','When a Live task works, save it as an action you can rename, edit and run from the Actions tab','autoSaveTasks',p.autoSaveTasks!==false)+'<div class="mut">Saved tasks appear under “Learned from Live mode” on the Actions page. You can still say “save this as …” to name one yourself, or turn this off to save only when you ask.</div>');
   h+=sec('Wake word','wave',trow('Listen for “Vani”','Starts Live mode · foreground service, on-device','wakeEnabled',p.wakeEnabled)
@@ -1294,9 +1295,11 @@ function renderSettings(){
     +'<button class="btn g" data-a="assist">Set Vani as default assistant</button><div class="mut">Quick Settings tile: edit your tiles and add “Vani”. Power button: Android does not let apps intercept or detect it, so it can’t be a trigger. The system long-press-power assistant gesture works only after Vani is your default digital assistant.</div>');
   h+=accPanel(p);
   h+=sec('Overlay','wave','<div class="ovp"><div class="ovb"></div><div class="ovrow"><svg id="ovo" viewBox="0 0 100 100" aria-hidden="true">'+ovOrbInner()+'</svg><div id="ovc"></div></div></div>'
-    +'<div class="mut">Live preview of the floating Live-mode overlay. Changes apply the next time you start Live mode. Drag the orb onto the ✕ to close it.</div>'
+    +'<div class="mut">Live preview of the floating Live-mode overlay. Changes apply immediately to a running overlay. Drag anywhere onto ✕ to close, or tap 4× for blackout.</div>'
     +ovSl('Background opacity','ovop',p.overlayOpacity==null?80:p.overlayOpacity,0,100,5,'%')
         +'<span class="albl">Corners</span><div class="chips"><button class="chip'+(p.overlayRadius===0?'':' p')+'" data-a="ovcorner" data-id="round">Round</button><button class="chip'+(p.overlayRadius===0?' p':'')+'" data-a="ovcorner" data-id="pixel">Pixel</button></div>'
+        +trow('Accent outline','Subtle border around the overlay card','overlayOutline',!!p.overlayOutline)
+        +ovSl('Text size','ovts',p.overlayText||14.5,10,24,0.5,' sp')
         +ovSl('Caption width','ovw',p.overlayWidth||180,120,260,5,' dp')
             +ovSl('Orb size','ovsz',p.overlayOrb||66,44,100,2,' dp')
     +'<div class="row"><button class="chip sp" data-a="ovreset">Reset overlay look</button></div>');
@@ -1510,20 +1513,10 @@ html body #acts .ich b,html body #acts .ahead b,html body #acts .card b,html bod
 html body #acts .ich>.sp{color:#a5a5a5!important}
 html body #acts .dl small{color:#a0a0a0!important}
 `;document.head.appendChild(s)})();
+
 (function(){const s=document.createElement('style');s.textContent=`
-#acts#acts#acts *,#acts#acts#acts *::before,#sheet#sheet#sheet *{border-radius:0!important}
-#acts#acts#acts :is(.card,.pi,.icn,.icr,#actTabs),#acts#acts#acts #insL::before,#sheet#sheet#sheet :is(.sh,.card,.stepc,.pi){clip-path:polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px))}
-#acts#acts#acts :is(.chip,.btn,.f,#aq),#sheet#sheet#sheet :is(.chip,.btn,.f){clip-path:polygon(0 4px,2px 4px,2px 2px,4px 2px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 2px,calc(100% - 2px) 2px,calc(100% - 2px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 2px) calc(100% - 4px),calc(100% - 2px) calc(100% - 2px),calc(100% - 4px) calc(100% - 2px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 2px),2px calc(100% - 2px),2px calc(100% - 4px),0 calc(100% - 4px))}
-`;document.head.appendChild(s)})();
-(function(){const s=document.createElement('style');s.textContent=`
-#ph{--px6:polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px));--px4:polygon(0 4px,2px 4px,2px 2px,4px 2px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 2px,calc(100% - 2px) 2px,calc(100% - 2px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 2px) calc(100% - 4px),calc(100% - 2px) calc(100% - 2px),calc(100% - 4px) calc(100% - 2px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 2px),2px calc(100% - 2px),2px calc(100% - 4px),0 calc(100% - 4px))}
-#ph#ph#ph#ph *:not(#orb),#ph#ph#ph#ph *::before,#ph#ph#ph#ph *::after{border-radius:0!important}
-#ph#ph#ph#ph :is(#home,#chat,#set) :is(.card,.m,.propc,.workbar,.inp,.ddl),#ph#ph#ph#ph :is(.np,#toast,.sheet .sh){clip-path:var(--px6)}
-#ph#ph#ph#ph :is(#home,#chat,#set) :is(.chip,.btn,.f,.dd,.ddo,.pm,.sw,.inp button),#ph#ph#ph#ph .npa{clip-path:var(--px4)}
-#ph#ph#ph#ph :is(#npp,#npp2){border-radius:0!important;clip-path:var(--px4)}
-#ph#ph#ph#ph .nsk::before,#ph#ph#ph#ph .nsk i,#ph#ph#ph#ph .nsk b{border-radius:0!important}
-#ph#ph#ph#ph .nsk::before,#ph#ph#ph#ph .nsk i{top:7px;height:6px;clip-path:polygon(0 2px,2px 2px,2px 0,calc(100% - 2px) 0,calc(100% - 2px) 2px,100% 2px,100% calc(100% - 2px),calc(100% - 2px) calc(100% - 2px),calc(100% - 2px) 100%,2px 100%,2px calc(100% - 2px),0 calc(100% - 2px))}
-#ph#ph#ph#ph .nsk b{top:3px;width:14px;height:14px;margin-left:-7px;clip-path:var(--px4)}
+#ph#ph#ph#ph :is(#home,#chat,#set) :is(.card,.m,.propc,.workbar,.inp,.ddl),#ph#ph#ph#ph :is(.np,#toast,.sheet .sh){border-radius:12px}
+#ph#ph#ph#ph :is(#home,#chat,#set) :is(.chip,.btn,.f,.dd,.ddo,.pm,.sw,.inp button),#ph#ph#ph#ph .npa{border-radius:10px}
 #ph#ph#ph#ph #chat .inp button{opacity:1!important;background:var(--ac)!important}
 #ph#ph#ph#ph #chat .inp button :is(svg,i){color:#fff!important;stroke:#fff!important}
 #ph#ph#ph#ph #msgs{gap:12px!important;padding:10px 16px 14px!important}
@@ -1547,8 +1540,7 @@ html body #acts .dl small{color:#a0a0a0!important}
 #ph#ph#ph#ph #chat .inp{display:flex!important;align-items:center!important;gap:8px!important;margin:8px 14px 18px!important;padding:6px 8px!important;min-height:52px}
 #ph#ph#ph#ph #chat .inp input{padding:0 4px!important;height:40px;line-height:40px}
 #ph#ph#ph#ph #chat .inp button{width:40px!important;height:40px!important;flex:none}
-#ph#ph#ph#ph .sw::after,#ph#ph#ph#ph .accpt,#ph#ph#ph#ph .accpt::after{clip-path:var(--px4)}
-#ph#ph#ph#ph .sw::after,#ph#ph#ph#ph .accpt,#ph#ph#ph#ph .accpt::after{clip-path:var(--px4)}
+
 `;document.head.appendChild(s)})();
 function insWords(c){return String(c.say||'').split(',').map(s=>s.trim()).filter(Boolean)}
 function insAppOk(c){const r=String(c.run||'').toLowerCase().trim();return r.startsWith('open ')&&S.apps.some(a=>a.label.toLowerCase().replace(/\s+/g,'')===r.slice(5).replace(/\s+/g,''))}

@@ -129,7 +129,7 @@ class LiveSession(private val app: VaniApp) {
 
 SEE: the current screen is attached to EVERY tool result as untrusted_screen_data, already waited until it stopped changing: numbered elements like `#7 [btn] "Send" id=send @0.92,0.93`. First line screen_changed=true|false tells you whether the screen changed since you last saw it; false right after an action means that action probably did not work, so try another element or a different approach yourself. NEVER ask the user to read, show, or wait for the screen, and never say you are going to read it: you already have it. Call read_screen only when you need a fresh copy and have not just done an action. Before saying a task is done, check the attached screen proves it (the sent message appears, the switch changed, the page loaded); if not, fix it yourself without asking. Prefer tap_node(index) over tap_element when text is duplicated or unclear. A list marked ↓scroll continues below: scroll and read on instead of asking; when the user wants something read out or summarised from a long screen, scroll through it silently and then answer. Sparse screens (canvas, game, video, image) come with an automatic screenshot and OCR text: use them, and call look_screen only for a newer screenshot. Never announce or comment on the screen being off: tools wake it silently by themselves.
 FACTS: for anything current or uncertain (news, weather, sports scores, prices, who/what/when questions, recent events), call web_search; it opens Google in Chrome on the results, then call read_screen and speak the answer in your own words. Never say you cannot browse or search.
-ACT: launch_app, vani_timer (ALWAYS use vani_timer for timer, countdown, stopwatch, black mode / blackout / blackout_off, pause, resume, restart, label, cancel — it opens in the main overlay, never as a second overlay), window_manage (ALWAYS call window_manage instead of launch_app for split screen, floating/freeform window, saving/opening split pairs, swapping/shifting apps above or below, replacing a split app in its position, or opening an app in the bottom split; NEVER say it opened if window_manage returns FAILED), tap_node, tap_element, tap_coordinates (all support doubleTap=true), double_tap, hold_element (by index, query or xNorm/yNorm), type_text (modes replace/append, field by index), select_text, clipboard, scroll (direction, amount, mode fast/top/bottom, untilText, optional index/query for nested carousels/sheets; auto-swipes WebViews/canvas), pinch (zoom in/out), drag (supports holdMs lift, durationMs move, dropHoldMs settle-drop, optional waypoints & fromQuery/toQuery), drag_node (pick up element #from and drop on #to OR toX/toY with holdMs lift & dropHoldMs drop), press_key, wait_until, open_url, web_search, search_screen, send_media, whatsapp_message, call. Annotated screenshots include numbered Set-of-Mark badges (#1, #2...) matching tap_node/drag_node and 0.0-1.0 edge rulers for tap_coordinates/drag.
+ACT: launch_app, vani_timer (ALWAYS use vani_timer for timer, countdown, stopwatch, black mode / blackout / blackout_off, pause, resume, restart, label, cancel — it opens in the main overlay, never as a second overlay), window_manage (ALWAYS call window_manage instead of launch_app for split screen, floating/freeform window, saving/opening split pairs, swapping/shifting apps above or below, replacing a split app in its position, or opening an app in the bottom split; when window_manage returns VERIFIED, trust it and STOP immediately — NEVER call launch_app afterwards because that exits split screen), vani_settings (ALWAYS use vani_settings to change ANY Vani app, overlay, timer, transcription, corner, orb size, blackout, music card, or voice setting — never refuse), tap_node, tap_element, tap_coordinates (all support doubleTap=true), double_tap, hold_element (by index, query or xNorm/yNorm), type_text (modes replace/append, field by index), select_text, clipboard, scroll (direction, amount, mode fast/top/bottom, untilText, optional index/query for nested carousels/sheets; auto-swipes WebViews/canvas), pinch (zoom in/out), drag (supports holdMs lift, durationMs move, dropHoldMs settle-drop, optional waypoints & fromQuery/toQuery), drag_node (pick up element #from and drop on #to OR toX/toY with holdMs lift & dropHoldMs drop), press_key, wait_until, open_url, web_search, search_screen, send_media, whatsapp_message, call. Annotated screenshots include numbered Set-of-Mark badges (#1, #2...) matching tap_node/drag_node and 0.0-1.0 edge rulers for tap_coordinates/drag.
 PHONE: global_action (home, back, recents, notifications, quick_settings, power_dialog, lock_screen = screen off, screenshot), system_action (brightness, volume, mute, media, flashlight, dnd, rotation, screen_timeout, wake_screen, timer, alarm, wifi, bluetooth, airplane, nfc, location, setting_put/get), open_settings (any settings page), device_state.
 FAST CONTROLS (always use the direct tool, one call, never tap through Settings screens when a control exists; afterwards say the result in one short sentence). These tools return NO screen, only a verified result text: call the tool FIRST, wait for its result, then repeat that result truthfully. Never say it is done before the result arrives. If the result says still playing, failed, refused or not confirmed, say exactly that and try the next way yourself (for music that will not stop: open the player or the media notification, read_screen, tap its pause button):
 - flashlight / torch: system_action flashlight on|off|toggle. "torch chalu / band karo" too.
@@ -185,7 +185,7 @@ RIGHT PLACE FIRST: before typing or sending in any chat, the title on the attach
 DONE MEANS VERIFIED: say a task is done only when the last tool result had ok=true and does not say NOT confirmed, and the attached screen (or the control tool's result text) shows the effect. Otherwise say plainly what you could not confirm and try another way; never say done, ho gaya or kar diya on a guess.
 When you finish a task, say so in one short sentence. If the user says stop or goodbye, call end_session."""
         /** Tools whose result is self-contained: no screen is read or sent after them (saves 0.5 - 2 s per command). */
-        private val CONTROL_ONLY = setOf("system_action", "call", "send_sms", "read_sms", "read_notifications", "read_calendar", "add_event", "remind_me", "dnd_for", "call_log", "redial", "call_back", "answer_call", "end_call", "speaker", "set_ask_before_send", "set_auto_pin_pay", "remember_rule", "forget_rule", "list_rules", "save_password", "set_theme_color", "rename_skill", "save_skill", "task_start", "end_session", "switch_mode", "vani_settings", "device_state", "vani_timer", "list_skills", "forget_skill", "check_downloads")
+        private val CONTROL_ONLY = setOf("system_action", "call", "send_sms", "read_sms", "read_notifications", "read_calendar", "add_event", "remind_me", "dnd_for", "call_log", "redial", "call_back", "answer_call", "end_call", "speaker", "set_ask_before_send", "set_auto_pin_pay", "remember_rule", "forget_rule", "list_rules", "save_password", "set_theme_color", "rename_skill", "save_skill", "task_start", "end_session", "switch_mode", "vani_settings", "device_state", "vani_timer", "window_manage", "list_skills", "forget_skill", "check_downloads")
         /** Tools after which the executor has already waited for the screen to settle, so one read is enough. */
         private val SETTLED = setOf("tap_node", "tap_element", "tap_coordinates", "double_tap", "type_text", "select_text", "clipboard", "press_key", "hold_element", "scroll", "pinch", "drag", "drag_node", "wait_until", "global_action", "launch_app", "window_manage")
         /** Tools that open a web page or search and need a short extra settle window before reading results. */
@@ -210,7 +210,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             "crimson" to "#DC143C", "maroon" to "#B91C4C", "brown" to "#B45309", "lavender" to "#C4B5FD", "mint" to "#6EE7B7",
             "aqua" to "#22D3EE", "turquoise" to "#2DD4BF", "navy" to "#3B5BDB", "coral" to "#FF7F6B", "peach" to "#FDBA74",
             "salmon" to "#FA8072", "rose" to "#FB7185", "amber" to "#F59E0B", "silver" to "#CBD5E1",
-            "default" to "#E879F9", "reset" to "#E879F9"
+            "white" to "#FFFFFF", "black" to "#000000", "gray" to "#9CA3AF", "grey" to "#9CA3AF", "dark" to "#111111", "default" to "#E879F9", "reset" to "#E879F9"
         )
 
         /** Colour name or #RRGGBB to the accent hex the settings store accepts, or null when it is not understood. */
@@ -275,7 +275,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
     private val EARLY_FIRST_WAIT_MS get() = if (instantMode) 0L else 150L
     private val EARLY_OPEN_WAIT_MS get() = if (instantMode) 0L else 300L
     private val EARLY_CALL_WAIT_MS get() = if (instantMode) 0L else 450L
-    private val SUPPRESS_MS = 10_000L
+    private val SUPPRESS_MS = 4_500L
     private var fastDone = false
     @Volatile private var lastUserText = ""
     @Volatile internal var askedAt = 0L
@@ -335,15 +335,25 @@ When you finish a task, say so in one short sentence. If the user says stop or g
     }
     private var wakeRule = ""
     private var retries = 0
-    private fun gating() = !localMode && app.latestPrefs.vaniFirst
-    private fun userNow(): String = if (lastKind == "you" && buf.isNotEmpty()) buf.toString() else lastUserText
-    private fun addressed(t: String) = VaniGate.strip(t) != null || System.currentTimeMillis() - askedAt < 20_000
+    @Volatile private var recentUserText = ""
+    @Volatile private var recentUserAt = 0L
+    @Volatile private var suppressSetAt = 0L
+    @Volatile private var pendingVideoShot: String? = null
+    private fun gating() = !localMode && app.latestPrefs.vaniFirst && !BlackoutOverlay.black
+    private fun userNow(): String = when {
+        lastKind == "you" && buf.isNotEmpty() -> buf.toString()
+        lastUserText.isNotBlank() -> lastUserText
+        System.currentTimeMillis() - recentUserAt < 6_000L -> recentUserText
+        else -> ""
+    }
+    private fun addressed(t: String) = VaniGate.strip(t) != null || System.currentTimeMillis() - askedAt < 20_000L
     /** Soft check for audio and captions: while the user's words are not known yet, let it through. */
     private fun gateOkSoft() = !gating() || userNow().isBlank() || addressed(userNow())
     @Volatile private var fastOpened: Pair<String, Long>? = null   // package opened straight from the transcript, and when
     /** While a control ran straight from the transcript, the model's own answer to the same sentence is dropped (voice, text and tool calls). */
     @Volatile private var suppressUntil = 0L
     private fun suppressing() = System.currentTimeMillis() < suppressUntil
+    private fun armSuppress() { val n = System.currentTimeMillis(); suppressSetAt = n; suppressUntil = n + SUPPRESS_MS }
     private val QUIET = Regex("^(?:be quiet|quiet|shut up|enough|stop talking|chup|never ?mind|cancel|stop everything)[.!]?$", RegexOption.IGNORE_CASE)
 
     /** Every trigger (wake word, volume keys, floating button, tile, assistant, mic tap) comes here: start Live, or end it if it is already running. */
@@ -435,17 +445,61 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         }
     }
 
-    /** Full programmatic control over every Vani app setting for both Gemini Live and Local mode. */
+    internal fun onBlackoutEntered() {
+        if (!active.value) return
+        askedAt = System.currentTimeMillis()
+        suppressUntil = 0L
+        if (localMode) local.ensureListening()
+        else if (micWanted && micJob == null && ready) startMic()
+    }
+
+    /** Full programmatic voice control over EVERY Vani app, overlay, widget, timer, transcription, and blackout setting. */
     internal suspend fun handleVaniSetting(action: String, rawKey: String, rawValue: String): String {
         val s = app.settings
         val p = s.prefsNow()
+        val wObj = runCatching { org.json.JSONObject(p.widgets.ifBlank { "{}" }) }.getOrDefault(org.json.JSONObject())
+
+        suspend fun saveWidget(mut: (org.json.JSONObject) -> Unit) {
+            mut(wObj)
+            s.setWidgets(wObj.toString())
+            app.overlay.applyPrefs(s.prefsNow())
+        }
+        fun parseColor(v: String): String? = themeColorHex(v)
+        fun parseNum(v: String): Double? = Regex("-?\\d+(?:\\.\\d+)?").find(v)?.value?.toDoubleOrNull()
+        fun adjustInt(cur: Int, raw: String, step: Int, minV: Int, maxV: Int, smallV: Int = minV, medV: Int = (minV + maxV) / 2, largeV: Int = maxV): Int? {
+            val l = raw.trim().lowercase()
+            return when {
+                l in setOf("bigger", "larger", "increase", "up", "more", "wider", "darker") -> (cur + step).coerceIn(minV, maxV)
+                l in setOf("smaller", "decrease", "down", "less", "narrower", "lighter") -> (cur - step).coerceIn(minV, maxV)
+                l in setOf("small", "tiny", "min", "minimum") -> smallV.coerceIn(minV, maxV)
+                l in setOf("medium", "normal", "default") -> medV.coerceIn(minV, maxV)
+                l in setOf("large", "big", "max", "maximum") -> largeV.coerceIn(minV, maxV)
+                else -> parseNum(l)?.toInt()?.coerceIn(minV, maxV)
+            }
+        }
+        fun adjustFloat(cur: Float, raw: String, step: Float, minV: Float, maxV: Float): Float? {
+            val l = raw.trim().lowercase()
+            return when {
+                l in setOf("bigger", "larger", "increase", "up", "more") -> (cur + step).coerceIn(minV, maxV)
+                l in setOf("smaller", "decrease", "down", "less") -> (cur - step).coerceIn(minV, maxV)
+                l == "instant" -> minV
+                else -> parseNum(l)?.toFloat()?.coerceIn(minV, maxV)
+            }
+        }
+
         if (action == "list" || (action == "get" && rawKey.isBlank())) {
             return "liveEngine=${p.liveEngine}, localOffline=${p.localOffline}, localSpeak=${p.localSpeak}, voiceOutput=${p.voiceOutput}, " +
                 "silenceSec=${p.silenceSec}, vaniFirst=${p.vaniFirst}, autoReadScreen=${p.autoReadScreen}, askBeforeSend=${p.askBeforeSend}, " +
                 "autoSaveTasks=${p.autoSaveTasks}, autoPinPay=${p.autoPinPay}, confirmRisky=${p.confirmRisky}, turboSteps=${p.turboSteps}, " +
                 "floatingButton=${p.floatingButton}, wakeEnabled=${p.wakeEnabled}, wakeEngine=${p.wakeEngine}, searchBrowser=${p.searchBrowser}, " +
-                "accent=${p.accent}, overlayOpacity=${p.overlayOpacity}, overlayOrb=${p.overlayOrb}, model=${p.model}, liveModel=${p.liveModel}"
+                "accent=${p.accent}, overlayOpacity=${p.overlayOpacity}, overlayBg=${p.overlayBg}, overlayText=${p.overlayText}, " +
+                "overlayRadius=${p.overlayRadius}, overlayWidth=${p.overlayWidth}, overlayOrb=${p.overlayOrb}, overlayOutline=${p.overlayOutline}, " +
+                "timerColor=${wObj.optString("time", "#FF453A")}, timerLabelColor=${wObj.optString("label", "#FFFFFF")}, timerSize=${wObj.optInt("size", 34)}, " +
+                "captionColor=${wObj.optString("cap", "#F8F5FF")}, blackoutDim=${wObj.optInt("dim", 100)}, blackoutOrb=${wObj.optBoolean("orb", true)}, " +
+                "edgeGlow=${wObj.optBoolean("glow", true)}, musicCard=${wObj.optBoolean("music", true)}, musicOpacity=${wObj.optInt("mop", 6)}, " +
+                "musicRadius=${wObj.optInt("mrad", 24)}, model=${p.model}, liveModel=${p.liveModel}"
         }
+
         val k = rawKey.lowercase().replace("_", "").replace("-", "").replace(" ", "")
         if (action == "get") {
             val v = when (k) {
@@ -464,24 +518,40 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 "floatingbutton", "float" -> p.floatingButton.toString()
                 "wakeenabled", "wake", "wakeword" -> p.wakeEnabled.toString()
                 "wakeengine" -> p.wakeEngine
+                "wakesensitivity" -> p.wakeSensitivity.toString()
+                "owwthreshold" -> p.owwThreshold.toString()
                 "volumedoubledown" -> p.volumeDoubleDown.toString()
                 "volumeupdown" -> p.volumeUpDown.toString()
+                "externaltriggers" -> p.externalTriggers.toString()
                 "searchbrowser", "browser" -> p.searchBrowser
                 "accent", "themecolor", "color" -> p.accent
-                "overlayopacity" -> p.overlayOpacity.toString()
-                "overlaybg" -> p.overlayBg
-                "overlaytext" -> p.overlayText.toString()
-                "overlayradius" -> p.overlayRadius.toString()
-                "overlayorb" -> p.overlayOrb.toString()
-                "overlayoutline" -> p.overlayOutline.toString()
+                "overlayopacity", "opacity" -> p.overlayOpacity.toString()
+                "overlaybg", "overlaybackground", "backgroundcolor" -> p.overlayBg
+                "overlaytext", "overlaytextsize", "captiontextsize", "transcriptiontextsize", "textsize" -> p.overlayText.toString()
+                "overlayradius", "corners", "corner", "overlaycorners", "radius" -> p.overlayRadius.toString()
+                "overlaywidth", "captionwidth", "width" -> p.overlayWidth.toString()
+                "overlayorb", "orbsize", "ordsize", "orbside", "ordside" -> p.overlayOrb.toString()
+                "overlayoutline", "outline", "border" -> p.overlayOutline.toString()
+                "timercolor", "timecolor", "timertextcolor", "clockcolor" -> wObj.optString("time", "#FF453A")
+                "timerlabelcolor", "labelcolor" -> wObj.optString("label", "#FFFFFF")
+                "timersize", "timesize", "timertextsize" -> wObj.optInt("size", 34).toString()
+                "captioncolor", "transcriptioncolor", "transcriptiontextcolor", "captiontextcolor", "textcolor" -> wObj.optString("cap", "#F8F5FF")
+                "blackoutdim", "blackoutdarkness", "darkness", "dim" -> wObj.optInt("dim", 100).toString()
+                "blackoutorb", "showorb" -> wObj.optBoolean("orb", true).toString()
+                "edgeglow", "glow" -> wObj.optBoolean("glow", true).toString()
+                "musiccard", "showmusic", "music" -> wObj.optBoolean("music", true).toString()
+                "musicopacity", "mop" -> wObj.optInt("mop", 6).toString()
+                "musicradius", "musiccorners", "mrad" -> wObj.optInt("mrad", 24).toString()
+                "musicpulse", "pulse" -> wObj.optBoolean("pulse", true).toString()
                 "model" -> p.model
                 "livemodel" -> p.liveModel
                 else -> return "Unknown setting '$rawKey'."
             }
             return "$rawKey is $v."
         }
-        val vl = rawValue.lowercase()
-        val boolVal = vl in setOf("true", "on", "yes", "1", "enable", "enabled")
+
+        val vl = rawValue.trim().lowercase()
+        val boolVal = vl in setOf("true", "on", "yes", "1", "enable", "enabled", "show")
         when (k) {
             "liveengine", "engine", "mode" -> {
                 val eng = if (vl.contains("local") || vl.contains("fast") || vl.contains("offline")) "local" else "cloud"
@@ -496,43 +566,152 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 return "Voice output set to $out."
             }
             "silencesec", "silence" -> {
-                val f = rawValue.toFloatOrNull() ?: return "Silence must be a number in seconds."
-                s.setSilence(f); return "Silence duration set to $f seconds."
+                val f = adjustFloat(p.silenceSec, rawValue, 0.3f, 0f, 10f) ?: return "Silence must be a number in seconds or instant."
+                s.setSilence(f); return if (f < 0.05f) "Silence set to instant." else "Silence set to ${"%.1f".format(f)} seconds."
             }
-            "vanifirst", "alwayson" -> { s.setVaniFirst(boolVal); return "Vani-first wake gate set to $boolVal." }
+            "vanifirst", "alwayson" -> { s.setVaniFirst(boolVal); wakeRule = if (boolVal) VaniGate.WAKE_RULE else ""; return "Vani-first wake gate set to $boolVal." }
             "autoreadscreen", "readscreen" -> { s.setAutoReadScreen(boolVal); return "Auto read screen set to $boolVal." }
-            "askbeforesend" -> { s.setAskBeforeSend(boolVal); return "Ask before send set to $boolVal." }
+            "askbeforesend" -> { s.setAskBeforeSend(boolVal); policy = sendingPolicy(boolVal); return "Ask before send set to $boolVal." }
             "autosavetasks", "autosave" -> { s.setAutoSaveTasks(boolVal); return "Auto save tasks set to $boolVal." }
             "autopinpay", "autopin" -> { s.setAutoPinPay(boolVal); return "Auto PIN/pay set to $boolVal." }
             "confirmrisky" -> { s.setConfirm(boolVal); return "Confirm risky actions set to $boolVal." }
             "turbosteps", "turbo" -> { s.setTurbo(boolVal); return "Turbo steps set to $boolVal." }
-            "floatingbutton", "float" -> { s.setFloat(boolVal); return "Floating button set to $boolVal." }
+            "floatingbutton", "float" -> { s.setFloat(boolVal); app.overlay.showFloatingButton(boolVal); return "Floating button set to $boolVal." }
             "wakeenabled", "wake", "wakeword" -> { s.setWake(boolVal); return "Wake word set to $boolVal." }
             "wakeengine" -> { val we = if (vl.contains("oww") || vl.contains("open")) "oww" else "porcupine"; s.setWakeEngine(we); return "Wake engine set to $we." }
+            "wakesensitivity" -> { val f = adjustFloat(p.wakeSensitivity, rawValue, 0.1f, 0f, 1f) ?: return "Sensitivity must be 0 to 1."; s.setSens(f); return "Wake sensitivity set to ${"%.2f".format(f)}." }
+            "owwthreshold" -> { val f = adjustFloat(p.owwThreshold, rawValue, 0.05f, 0.1f, 0.95f) ?: return "Threshold must be 0.1 to 0.95."; s.setOwwThreshold(f); return "Wake threshold set to ${"%.2f".format(f)}." }
             "volumedoubledown" -> { s.setVolDD(boolVal); return "Volume double-down trigger set to $boolVal." }
             "volumeupdown" -> { s.setVolUD(boolVal); return "Volume up-down trigger set to $boolVal." }
+            "externaltriggers" -> { s.setExternal(boolVal); return "External triggers set to $boolVal." }
             "searchbrowser", "browser" -> { val br = if (vl.contains("default")) "default" else "chrome"; s.setSearchBrowser(br); return "Search browser set to $br." }
-            "accent", "themecolor", "color" -> { s.setAccent(rawValue); return "Accent color set to $rawValue." }
-            "overlayopacity" -> { val n = rawValue.toIntOrNull() ?: return "Invalid opacity."; s.setOverlayOpacity(n); return "Overlay opacity set to $n." }
-            "overlaybg" -> { s.setOverlayBg(rawValue); return "Overlay background set to $rawValue." }
-            "overlaytext" -> { val f = rawValue.toFloatOrNull() ?: return "Invalid text size."; s.setOverlayText(f); return "Overlay text size set to $f." }
-            "overlayradius" -> { val n = rawValue.toIntOrNull() ?: return "Invalid radius."; s.setOverlayRadius(n); return "Overlay radius set to $n." }
-            "overlayorb" -> { val n = rawValue.toIntOrNull() ?: return "Invalid orb size."; s.setOverlayOrb(n); return "Overlay orb size set to $n." }
-            "overlayoutline" -> { s.setOverlayOutline(boolVal); return "Overlay outline set to $boolVal." }
+            "accent", "themecolor", "color" -> {
+                val hex = parseColor(rawValue) ?: return "Unknown colour '$rawValue'."
+                s.setAccent(hex); app.overlay.applyPrefs(s.prefsNow())
+                return "Accent colour set to $rawValue."
+            }
+            "overlayopacity", "opacity" -> {
+                val n = adjustInt(p.overlayOpacity, rawValue, 15, 0, 100, 20, 80, 100) ?: return "Invalid opacity."
+                s.setOverlayOpacity(n); app.overlay.applyPrefs(s.prefsNow())
+                return "Overlay opacity set to $n percent."
+            }
+            "overlaybg", "overlaybackground", "backgroundcolor" -> {
+                val hex = parseColor(rawValue) ?: return "Unknown background colour '$rawValue'."
+                s.setOverlayBg(hex); app.overlay.applyPrefs(s.prefsNow())
+                return "Overlay background set to $rawValue."
+            }
+            "overlaytext", "overlaytextsize", "captiontextsize", "transcriptiontextsize", "textsize" -> {
+                val f = adjustFloat(p.overlayText, rawValue, 2f, 10f, 34f) ?: return "Invalid text size."
+                s.setOverlayText(f); app.overlay.applyPrefs(s.prefsNow())
+                return "Overlay text size set to ${f.toInt()}."
+            }
+            "overlayradius", "corners", "corner", "overlaycorners", "radius" -> {
+                val n = when {
+                    vl.contains("pixel") || vl.contains("square") || vl.contains("sharp") || vl.contains("flat") -> 0
+                    vl.contains("round") -> 24
+                    else -> adjustInt(p.overlayRadius, rawValue, 6, 0, 34, 0, 18, 28) ?: return "Say round, pixel, or a number 0 to 34."
+                }
+                s.setOverlayRadius(n); app.overlay.applyPrefs(s.prefsNow())
+                return if (n == 0) "Overlay corners set to pixel." else "Overlay corners set to $n."
+            }
+            "overlaywidth", "captionwidth", "width" -> {
+                val n = adjustInt(p.overlayWidth, rawValue, 25, 120, 260, 140, 180, 250) ?: return "Invalid width."
+                s.setOverlayWidth(n); app.overlay.applyPrefs(s.prefsNow())
+                return "Overlay width set to $n."
+            }
+            "overlayorb", "orbsize", "ordsize", "orbside", "ordside" -> {
+                val n = adjustInt(p.overlayOrb, rawValue, 12, 44, 100, 48, 66, 92) ?: return "Invalid orb size."
+                s.setOverlayOrb(n); app.overlay.applyPrefs(s.prefsNow())
+                return "Orb size set to $n."
+            }
+            "overlayoutline", "outline", "border" -> {
+                s.setOverlayOutline(boolVal); app.overlay.applyPrefs(s.prefsNow())
+                return "Overlay outline set to $boolVal."
+            }
+            "timercolor", "timecolor", "timertextcolor", "clockcolor" -> {
+                val hex = if (vl == "default" || vl == "reset") "#FF453A" else (parseColor(rawValue) ?: return "Unknown timer colour '$rawValue'.")
+                saveWidget { it.put("time", hex) }
+                return "Timer text colour set to $rawValue."
+            }
+            "timerlabelcolor", "labelcolor" -> {
+                val hex = if (vl == "default" || vl == "reset") "#FFFFFF" else (parseColor(rawValue) ?: return "Unknown label colour '$rawValue'.")
+                saveWidget { it.put("label", hex) }
+                return "Timer label colour set to $rawValue."
+            }
+            "timersize", "timesize", "timertextsize" -> {
+                val cur = wObj.optInt("size", 34)
+                val n = adjustInt(cur, rawValue, 6, 18, 56, 22, 34, 48) ?: return "Invalid timer size."
+                saveWidget { it.put("size", n) }
+                return "Timer text size set to $n."
+            }
+            "captioncolor", "transcriptioncolor", "transcriptiontextcolor", "captiontextcolor", "textcolor" -> {
+                val hex = if (vl == "default" || vl == "reset") "#F8F5FF" else (parseColor(rawValue) ?: return "Unknown transcription colour '$rawValue'.")
+                saveWidget { it.put("cap", hex) }
+                return "Transcription text colour set to $rawValue."
+            }
+            "blackoutdim", "blackoutdarkness", "darkness", "dim" -> {
+                val cur = wObj.optInt("dim", 100)
+                val n = adjustInt(cur, rawValue, 15, 40, 100, 50, 80, 100) ?: return "Invalid darkness."
+                saveWidget { it.put("dim", n) }
+                return "Blackout darkness set to $n percent."
+            }
+            "blackoutorb", "showorb" -> {
+                saveWidget { it.put("orb", boolVal) }
+                return "Blackout orb set to $boolVal."
+            }
+            "edgeglow", "glow" -> {
+                saveWidget { it.put("glow", boolVal) }
+                return "Edge glow set to $boolVal."
+            }
+            "musiccard", "showmusic", "music" -> {
+                saveWidget { it.put("music", boolVal) }
+                return "Music card set to $boolVal."
+            }
+            "musicopacity", "mop" -> {
+                val cur = wObj.optInt("mop", 6)
+                val n = adjustInt(cur, rawValue, 10, 0, 60, 0, 10, 45) ?: return "Invalid music card opacity."
+                saveWidget { it.put("mop", n) }
+                return "Music card opacity set to $n percent."
+            }
+            "musicradius", "musiccorners", "mrad" -> {
+                val cur = wObj.optInt("mrad", 24)
+                val n = when {
+                    vl.contains("pixel") || vl.contains("square") || vl.contains("sharp") -> 0
+                    vl.contains("round") -> 24
+                    else -> adjustInt(cur, rawValue, 6, 0, 32, 0, 16, 28) ?: return "Invalid music card corners."
+                }
+                saveWidget { it.put("mrad", n) }
+                return "Music card corners set to $n."
+            }
+            "musicpulse", "pulse" -> {
+                saveWidget { it.put("pulse", boolVal) }
+                return "Music card pulse set to $boolVal."
+            }
+            "resetoverlay" -> {
+                s.setOverlayOpacity(80); s.setOverlayBg("#000000"); s.setOverlayText(14.5f)
+                s.setOverlayRadius(24); s.setOverlayWidth(180); s.setOverlayOrb(66); s.setOverlayOutline(false)
+                app.overlay.applyPrefs(s.prefsNow())
+                return "Overlay look reset to default."
+            }
+            "resetwidgets" -> {
+                s.setWidgets("{}")
+                app.overlay.applyPrefs(s.prefsNow())
+                return "Widgets reset to default."
+            }
             "model" -> { s.setModel(rawValue); return "Text model set to $rawValue." }
             "livemodel" -> { s.setLiveModel(rawValue); return "Live model set to $rawValue." }
             else -> return "Unknown setting '$rawKey'."
         }
     }
 
-    /** "Only act when I say Vani" means always on: if the connection drops by itself, listen again (backing off, at most 6 tries). */
+    /** Reconnects automatically when always-on or blackout mode is active. */
     private suspend fun reconnectIfAlwaysOn() {
-        if (!app.latestPrefs.vaniFirst || retries >= 6) return
+        val stayActive = app.latestPrefs.vaniFirst || BlackoutOverlay.black
+        if (!stayActive || retries >= 6) return
         val wait = minOf(30_000L, 3_000L shl retries); retries++
         delay(wait)
-        if (!active.value && app.latestPrefs.vaniFirst) start("Always on", mic = true)
+        if (!active.value && (app.latestPrefs.vaniFirst || BlackoutOverlay.black)) start("Always on", mic = true)
     }
-
     private fun connect(key: String, token: Int) {
         val clean = { s: String? -> (s ?: "").replace(key, "…") }
         val req = Request.Builder().url("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key").build()
@@ -575,7 +754,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     put("silenceDurationMs", maxOf(350, (app.latestPrefs.silenceSec * 1000f).toInt()))
                 }
                 // The user can always interrupt, except in "only act when I say Vani" mode.
-                put("activityHandling", if (app.latestPrefs.vaniFirst) "NO_INTERRUPTION" else "START_OF_ACTIVITY_INTERRUPTS")
+                put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
             }
             putJsonArray("tools") { addJsonObject { put("functionDeclarations", declarations()) } }
             putJsonObject("inputAudioTranscription") {}
@@ -613,12 +792,11 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             decl("switch_mode", "Switches the active Live voice mode between Gemini Live (intelligence/cloud) and Local (fastest offline mode), restarting the session immediately.",
                 "mode" to "Target mode: 'cloud' (Gemini Live / intelligence mode) or 'local' (fastest local mode).",
                 required = listOf("mode")),
-            decl("vani_settings", "Reads or changes any Vani app setting immediately. Use action='list' to inspect all current settings, 'get' for one key, or 'set' to update a key.",
+            decl("vani_settings", "Reads or changes ANY Vani app, overlay, timer, transcription, corner, orb size, blackout, music card, or voice setting immediately. ALWAYS use this whenever the user asks to change any Vani visual, color, text, corner, orb, blackout, or behavior setting.",
                 "action" to "'list', 'get', or 'set'.",
-                "key" to "Setting key: liveEngine, localOffline, localSpeak, voiceOutput, silenceSec, vaniFirst, autoReadScreen, askBeforeSend, autoSaveTasks, autoPinPay, confirmRisky, turboSteps, floatingButton, wakeEnabled, wakeEngine, volumeDoubleDown, volumeUpDown, searchBrowser, accent, overlayOpacity, overlayBg, overlayText, overlayRadius, overlayOrb, overlayOutline, model, liveModel.",
-                "value" to "New value when action='set' (e.g. 'true', 'false', 'cloud', 'local', 'speaker', 'earpiece', '#38BDF8', '0.8').",
-                required = listOf("action")),
-            decl("task_start", "Call at the start of every new task so every step that works is remembered, even after the session ends.",
+                "key" to "Setting key: accent, timerColor, timerLabelColor, timerSize, captionColor (transcription text color), overlayBg, overlayOpacity, overlayText (transcription text size), overlayRadius (corners: round/pixel/0-34), overlayWidth, overlayOrb (orb size: small/medium/large/bigger/smaller/44-100), overlayOutline, blackoutDim, blackoutOrb, edgeGlow, musicCard, musicOpacity, musicRadius, musicPulse, resetOverlay, resetWidgets, liveEngine, localOffline, localSpeak, voiceOutput, silenceSec, vaniFirst, autoReadScreen, askBeforeSend, autoSaveTasks, autoPinPay, confirmRisky, turboSteps, floatingButton, wakeEnabled, wakeEngine, wakeSensitivity, owwThreshold, volumeDoubleDown, volumeUpDown, externalTriggers, searchBrowser, model, liveModel.",
+                "value" to "New value: color name or #RRGGBB (e.g. 'cyan', 'white', 'red'), 'round'/'pixel', 'bigger'/'smaller', number/percent (e.g. '80', '18'), or 'true'/'false'.",
+                required = listOf("action")),            decl("task_start", "Call at the start of every new task so every step that works is remembered, even after the session ends.",
                 "goal" to "What the user wants, in a few words", "contact" to "Who the task is for, if anyone (for example the person being messaged)", required = listOf("goal")),
             decl("save_skill", "Save the task just done as an action. Call it IMMEDIATELY when the user asks to save it. Leave name empty if they have not named it yet: it is saved as a draft, then ask for a name and call rename_skill.",
                 "name" to "Short name, e.g. 'message someone on WhatsApp'. Empty if the user has not said one yet",
@@ -716,7 +894,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             }
             ((sc["inputTranscription"] as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull?.let { addSpeech("you", it) }
             ((sc["outputTranscription"] as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull?.let { if (gateOkSoft() && !suppressing()) addSpeech("vani", it) }
-            if ((sc["turnComplete"] as? JsonPrimitive)?.booleanOrNull == true) { suppressUntil = 0L; flushSpeech(); lastUserText = ""; app.overlay.setLiveMode(OverlayManager.ORB_LISTENING) }
+            if ((sc["turnComplete"] as? JsonPrimitive)?.booleanOrNull == true) { suppressUntil = 0L; flushSpeech(); if (lastUserText.isNotBlank()) { recentUserText = lastUserText; recentUserAt = System.currentTimeMillis() }; lastUserText = ""; app.overlay.setLiveMode(OverlayManager.ORB_LISTENING) }
         }
     }
 
@@ -1056,7 +1234,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                                     val annotated = runCatching { ScreenOcr.annotate(bmp, ScreenIndex.last, w, h) }.getOrDefault(bmp)
                                     val b64 = ScreenOcr.jpegBase64(annotated)
                                     if (localMode) localShot = b64
-                                    else ws?.send("""{"realtimeInput":{"video":{"data":"$b64","mimeType":"image/jpeg"}}}""")
+                                    else pendingVideoShot = b64
                                     "Annotated Set-of-Mark screenshot sent (#1, #2... match tap_node/drag_node; edge rulers 0.0-1.0 match tap_coordinates/drag). Text read from it:\n" + lines.take(60).joinToString("\n") { "\"${it.text}\" @%.2f,%.2f".format(it.cx.toFloat() / w, it.cy.toFloat() / h) }
                                 }
                                 "task_start" -> { desc = "Task: ${s("goal")}"; autoSaveTask(); trace.begin(s("goal"), drv.currentPackage(), s("contact")); "Task started. Every step that works is remembered on the phone." }
@@ -1501,7 +1679,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                         val pos = s("position").trim()
                         val nm = s("name").trim()
                         desc = "Window: $act" + (if (a1.isNotBlank()) " $a1" else "") + (if (a2.isNotBlank()) " / $a2" else "")
-                        com.vani.app.executor.WindowOps.handle(app, act, a1, a2, pos, nm)
+                        com.vani.app.executor.WindowOps.handle(app, act, a1, a2, pos, nm).let { r -> if (r.startsWith("FAILED", true) || r.startsWith("UNCONFIRMED", true)) r else "$r. Window layout is already open and verified; do NOT call launch_app or window_manage again." }
                     }
                     "switch_mode" -> {
                         val raw = s("mode").lowercase()
@@ -1582,7 +1760,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     val annotated = if (bmp != null) runCatching { ScreenOcr.annotate(bmp, ScreenIndex.last, sw, sh) }.getOrDefault(bmp) else null
                     val b64 = if (annotated != null) runCatching { ScreenOcr.jpegBase64(annotated) }.getOrNull() else null
                     if (b64 != null) {
-                        if (localMode) localShot = b64 else ws?.send("""{"realtimeInput":{"video":{"data":"$b64","mimeType":"image/jpeg"}}}""")
+                        if (localMode) localShot = b64 else pendingVideoShot = b64
                         screen += "(An annotated Set-of-Mark screenshot with #numbers and 0.0-1.0 edge rulers was attached automatically: inspect it before acting.)\n"
                     }
                 }
@@ -1619,7 +1797,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
     /** Runs one tool for the local engine with the same logging, overlay updates and locking as a Gemini Live tool call. */
     internal suspend fun runLocalTool(name: String, args: JsonObject): Pair<Boolean, String> = toolLock.withLock {
         app.overlay.updateLive("▶ $name"); app.overlay.setLiveMode(OverlayManager.ORB_WORKING)
-        val r = exec(name, args)
+        val r = withContext(Dispatchers.Default) { exec(name, args) }
         if (name != "read_screen" && name != "ai_step") actionCount++
         addEntry("action", "${r.desc} · ${r.note}", r.ok)
         app.overlay.updateLive((if (r.ok) "✓ " else "✕ ") + r.desc)
@@ -1663,15 +1841,16 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     results += Triple(id, name, Res(false, "Ignored: wake-word mode is on and the user did not say \"Vani\" first. Do nothing and say nothing.", name)); ran += name to args
                     continue
                 }
-                val r = chainDone(name, args) ?: exec(name, args)
+                val r = chainDone(name, args) ?: withContext(Dispatchers.Default) { exec(name, args) }
                 if (name != "read_screen" && name != "ai_step") actionCount++
                 addEntry("action", "${r.desc} · ${r.note}", r.ok)
                 app.overlay.updateLive((if (r.ok) "✓ " else "✕ ") + r.desc)
                 scope.launch(Dispatchers.IO) { runCatching { app.repo.log("Live: ${r.desc}", r.ok, r.note) } }
                 results += Triple(id, name, r); ran += name to args
             }
+            if (!blocked) askedAt = System.currentTimeMillis()
             app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
-            val screen = if (blocked) "screen_changed=unknown\n(ignored: not addressed to Vani)" else try { screenForCalls(ran, forceShot = results.any { !it.third.ok }) } catch (e: CancellationException) { throw e } catch (e: Throwable) { "screen_changed=unknown\n(the screen could not be read here)" }
+            val screen = if (blocked) "screen_changed=unknown\n(ignored: not addressed to Vani)" else try { withContext(Dispatchers.Default) { screenForCalls(ran, forceShot = results.any { !it.third.ok }) } } catch (e: CancellationException) { throw e } catch (e: Throwable) { "screen_changed=unknown\n(the screen could not be read here)" }
             if (!active.value) return@withLock
             val msg = buildJsonObject {
                 putJsonObject("toolResponse") {
@@ -1686,14 +1865,20 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 }
             }
             ws?.send(msg.toString())
+            val shot = pendingVideoShot; pendingVideoShot = null
+            if (shot != null) ws?.send("""{"realtimeInput":{"video":{"data":"$shot","mimeType":"image/jpeg"}}}""")
             Unit
         }
     }
 
     // ---------- transcript + session history ----------
     internal fun addSpeech(kind: String, t: String) {
-        if (kind != lastKind) flushSpeech()
+        if (kind != lastKind) {
+            if (kind == "you" && suppressing() && System.currentTimeMillis() - suppressSetAt > 900L) suppressUntil = 0L
+            flushSpeech()
+        }
         lastKind = kind; buf.append(t)
+        if (kind == "you" && VaniGate.strip(buf.toString()) != null) askedAt = System.currentTimeMillis()
         if (kind == "you" && chain) chainFeed(t)
         if (kind == "you" && !localMode && !chain && !fastDone) {
             // Gemini's transcript is accurate: once it has stopped growing for a moment and is plainly "open <app>" or a phone control
@@ -1715,10 +1900,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         app.overlay.setLiveMode(if (kind == "you") OverlayManager.ORB_LISTENING else OverlayManager.ORB_SPEAKING)
         app.overlay.updateLive((if (kind == "you") "You: " else "Vani: ") + full.trim().takeLast(110))
         publish(LiveEntry(System.currentTimeMillis(), kind, full.trim()))
-        if (kind == "you" && localMode && micOn.value && !fastDone) {
-            fastJob?.cancel()
-            fastJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { tryInstant(full) }
-        }
+        // LocalLive handles its own fast-path dispatch; avoid racing tryInstant() here.
     }
 
     @Volatile private var chain = false
@@ -1732,7 +1914,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         if (now - chainAt > 2_500L) chainBuf.setLength(0)
         chainAt = now
         chainBuf.append(t)
-        if (app.latestPrefs.vaniFirst && !addressed(userNow())) return
+        if (app.latestPrefs.vaniFirst && !BlackoutOverlay.black && !addressed(userNow())) return
         scope.launch {
             chainLock.withLock {
                 val (apps, actions, _) = app.repo.snapshot()
@@ -1833,7 +2015,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
 
     private suspend fun tryInstant(text: String): Boolean {
         if (!active.value || fastDone || text.isBlank()) return false
-        val said = if (app.latestPrefs.vaniFirst) (VaniGate.strip(text) ?: return false) else text
+        val said = if (app.latestPrefs.vaniFirst && !BlackoutOverlay.black) (VaniGate.strip(text) ?: return false) else text
         val (apps, actions) = if (app.repo.matcherNow() != null) app.repo.appsNow() to app.repo.actionsNow()
         else app.repo.snapshot().let { it.first to it.second }
         val hit = InstantControls.find(app, said, apps, longOk = !localMode, actions = actions) ?: return false
@@ -1845,7 +2027,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     fastDone = true
                     instantKey = InstantControls.core(said); instantAt = System.currentTimeMillis()
                     fastOpened = hit.app.packageName to System.currentTimeMillis()
-                    if (!localMode) { suppressUntil = System.currentTimeMillis() + SUPPRESS_MS; clearPlayback() }
+                    if (!localMode) { armSuppress(); clearPlayback() }
                     scope.launch { if (runLocalTool("launch_app", buildJsonObject { put("appName", hit.app.label); put("fast", "true") }).first && localMode) ack() }
                 } else {
                     if (!InstantControls.launch(app, hit.app.packageName)) return false
@@ -1860,7 +2042,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             is InstantControls.Hit.Ctl -> {
                 fastDone = true
                 instantKey = InstantControls.core(said); instantAt = System.currentTimeMillis()
-                if (!localMode) { suppressUntil = System.currentTimeMillis() + SUPPRESS_MS; clearPlayback() }
+                if (!localMode) { armSuppress(); clearPlayback() }
                 scope.launch {
                     val args = buildJsonObject { hit.control.args.forEach { (k, v) -> put(k, v) } }
                     if (runLocalTool(hit.control.tool, args).first) ack()
@@ -1869,7 +2051,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             is InstantControls.Hit.Action -> {
                 fastDone = true
                 instantKey = InstantControls.core(said); instantAt = System.currentTimeMillis()
-                if (!localMode) { suppressUntil = System.currentTimeMillis() + SUPPRESS_MS; clearPlayback() }
+                if (!localMode) { armSuppress(); clearPlayback() }
                 scope.launch {
                     if (runLocalTool("run_skill", buildJsonObject { put("name", hit.action.name) }).first) ack()
                 }
@@ -1880,9 +2062,9 @@ When you finish a task, say so in one short sentence. If the user says stop or g
 
     private suspend fun tryFastOpen(text: String) {
         if (!active.value || localMode || fastDone || text.isBlank()) return
-        val said = if (app.latestPrefs.vaniFirst) (VaniGate.strip(text) ?: return) else text
+        val said = if (app.latestPrefs.vaniFirst && !BlackoutOverlay.black) (VaniGate.strip(text) ?: return) else text
         if (QUIET.matches(said.trim())) {   // "be quiet": cut the voice at once, whatever the model was about to say
-            fastDone = true; suppressUntil = System.currentTimeMillis() + SUPPRESS_MS; clearPlayback(); return
+            fastDone = true; armSuppress(); clearPlayback(); return
         }
         when (val m = app.repo.matcher().match(said)) {
             is LocalIntent.OpenApp -> {
@@ -1904,7 +2086,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 if (wait > 0) delay(wait)
                 if (!active.value || fastDone) return
                 fastDone = true
-                suppressUntil = System.currentTimeMillis() + SUPPRESS_MS
+                armSuppress()
                 clearPlayback()
                 runLocalTool("call", buildJsonObject { put("number", m.alias.number); put("name", m.alias.contactName) })
                 ack()
@@ -1915,7 +2097,7 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                 if (ms > EARLY_FIRST_WAIT_MS) delay((ms - EARLY_FIRST_WAIT_MS).toLong())
                 if (!active.value || fastDone) return
                 fastDone = true
-                suppressUntil = System.currentTimeMillis() + SUPPRESS_MS   // the model will answer this sentence too: drop that
+                armSuppress()   // the model will answer this sentence too: drop that
                 clearPlayback()
                 val args = buildJsonObject { m.args.forEach { (k, v) -> put(k, v) } }
                 runLocalTool(m.tool, args)   // act first ...
