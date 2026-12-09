@@ -52,6 +52,9 @@ for ($iter = 1; $iter -le $MaxIterations; $iter++) {
     $passed = if ($rep) { [int]$rep.passed } else { 0 }
     $total  = if ($rep) { [int]$rep.total }  else { 0 }
     $avgMs  = if ($rep) { [int]$rep.avgMs }  else { 0 }
+    if ($total -le 0) {
+        throw "eval_runner.ps1 reported 0 total tests. Aborting loop."
+    }
 
     (@{ iter = $iter; ts = (Get-Date).ToString("o"); passed = $passed; total = $total; avgMs = $avgMs; best = $bestPassed } | ConvertTo-Json -Compress) |
         Add-Content -Path $historyFile -Encoding UTF8

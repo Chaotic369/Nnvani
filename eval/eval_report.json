@@ -1,10 +1,160 @@
 ﻿{
-    "timestamp":  "2026-12-10T00:01:44.7703211+05:30",
-    "passed":  0,
-    "total":  0,
-    "passRate":  0,
-    "avgMs":  0,
+    "timestamp":  "2026-12-10T00:11:46.5032557+05:30",
+    "passed":  3,
+    "total":  11,
+    "passRate":  27.3,
+    "avgMs":  2052,
     "results":  [
+                    {
+                        "id":  "t01_timer_set",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Set a timer for 2 minutes",
+                        "passed":  false,
+                        "ms":  2634,
+                        "fgPkg":  "",
+                        "reasons":  [
+                                        "timeout(2634ms\u003e2500ms)",
+                                        "missing_expectLog(120s|2m)"
+                                    ],
+                        "tailLog":  ""
+                    },
+                    {
+                        "id":  "t02_timer_add",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Add 30 seconds to the timer",
+                        "passed":  false,
+                        "ms":  2677,
+                        "fgPkg":  "",
+                        "reasons":  [
+                                        "timeout(2677ms\u003e2500ms)",
+                                        "missing_expectLog(150s|added|30s)"
+                                    ],
+                        "tailLog":  ""
+                    },
+                    {
+                        "id":  "t03_timer_pause",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Pause the timer",
+                        "passed":  true,
+                        "ms":  416,
+                        "fgPkg":  "",
+                        "reasons":  [
 
+                                    ],
+                        "tailLog":  "12-10 00:11:35.359 16021 16021 D VaniEval: VANI_EVAL_DONE id=t03_timer_pause status=Setting: media=pause ┬╖ Nothing is playing right now. | Nothing is playing right now.\r"
+                    },
+                    {
+                        "id":  "t04_timer_resume",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Resume the timer",
+                        "passed":  true,
+                        "ms":  1043,
+                        "fgPkg":  "",
+                        "reasons":  [
+
+                                    ],
+                        "tailLog":  "12-10 00:11:36.902 16021 16021 D VaniEval: VANI_EVAL_DONE id=t04_timer_resume status=Setting: media=play ┬╖ Sent play but nothing is playing: no player app has a session. Open the music app and tap play. | Sent play but nothing is playing: no player app has a session. Open the music app and tap play.\r"
+                    },
+                    {
+                        "id":  "t05_timer_cancel",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Cancel the timer",
+                        "passed":  true,
+                        "ms":  387,
+                        "fgPkg":  "",
+                        "reasons":  [
+
+                                    ],
+                        "tailLog":  "12-10 00:11:37.310 16021 16021 D VaniEval: VANI_EVAL_DONE id=t05_timer_cancel status=Stopped\r"
+                    },
+                    {
+                        "id":  "t06_blackout_on",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Open blackout mode",
+                        "passed":  false,
+                        "ms":  2027,
+                        "fgPkg":  "",
+                        "reasons":  [
+                                        "timeout(2027ms\u003e2000ms)",
+                                        "missing_expectLog(Blackout mode on)"
+                                    ],
+                        "tailLog":  ""
+                    },
+                    {
+                        "id":  "t07_blackout_off",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Exit blackout mode",
+                        "passed":  false,
+                        "ms":  2229,
+                        "fgPkg":  "",
+                        "reasons":  [
+                                        "timeout(2229ms\u003e2000ms)",
+                                        "missing_expectLog(Blackout mode off)"
+                                    ],
+                        "tailLog":  ""
+                    },
+                    {
+                        "id":  "t08_flash_on",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Turn flashlight on",
+                        "passed":  false,
+                        "ms":  2710,
+                        "fgPkg":  "",
+                        "reasons":  [
+                                        "timeout(2710ms\u003e2500ms)",
+                                        "missing_expectLog(flashlight|Flashlight)"
+                                    ],
+                        "tailLog":  ""
+                    },
+                    {
+                        "id":  "t09_flash_off",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Turn flashlight off",
+                        "passed":  false,
+                        "ms":  2710,
+                        "fgPkg":  "",
+                        "reasons":  [
+                                        "timeout(2710ms\u003e2500ms)",
+                                        "missing_expectLog(flashlight|Flashlight)"
+                                    ],
+                        "tailLog":  ""
+                    },
+                    {
+                        "id":  "t10_home",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Go to home screen",
+                        "passed":  false,
+                        "ms":  2703,
+                        "fgPkg":  "",
+                        "reasons":  [
+                                        "timeout(2703ms\u003e2500ms)",
+                                        "missing_expectLog(home)"
+                                    ],
+                        "tailLog":  ""
+                    },
+                    {
+                        "id":  "t11_notif_read",
+                        "cat":  "local_ctl",
+                        "mode":  "local",
+                        "cmd":  "Read my notifications",
+                        "passed":  false,
+                        "ms":  3036,
+                        "fgPkg":  "",
+                        "reasons":  [
+                                        "timeout(3036ms\u003e3000ms)",
+                                        "missing_expectLog(notifications|VERIFIED)"
+                                    ],
+                        "tailLog":  ""
+                    }
                 ]
 }

@@ -67,13 +67,15 @@ if (-not $SkipBuild) {
     }
 }
 
-$cases = @(Get-Content -Path $suiteFile -Raw -Encoding UTF8 | ConvertFrom-Json)
+$cases = @((Get-Content -Path $suiteFile -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { $_ })
 if ($Category) { $cases = @($cases | Where-Object { $_.cat -eq $Category }) }
 if ($FilterId) { $cases = @($cases | Where-Object { $_.id -like "*$FilterId*" }) }
 
 $results = @()
 $passedCount = 0
 
+# Allow adb stderr output without crashing PowerShell 5.1
+$ErrorActionPreference = 'Continue'
 foreach ($c in $cases) {
     $id    = $c.id
     $cat   = if ($c.cat) { $c.cat } else { "general" }
@@ -110,10 +112,14 @@ foreach ($c in $cases) {
     $elapsed = [int]$sw.ElapsedMilliseconds
     $logs = (adb logcat -d -s VaniEval:D Vani:D LocalLive:D VaniWindowOps:D AndroidRuntime:E 2>$null | Out-String)
 
-    # PowerShell-side foreground package check (no dependency on device grep)
-    $winLines = adb shell dumpsys window windows 2>$null | Select-String -Pattern 'mCurrentFocus|mFocusedApp' | Out-String
+    # PowerShell-side foreground package check (Android 11-16 / ColorOS compatible)
     $fgPkg = ""
+    $winLines = (cmd /c "adb shell dumpsys window displays 2>nul" | Select-String -Pattern 'mCurrentFocus|mFocusedApp' | Out-String)
     if ($winLines -match '([a-zA-Z0-9_]+\.[a-zA-Z0-9_\.]+)/') { $fgPkg = $Matches[1] }
+    if (-not $fgPkg) {
+        $actLines = (cmd /c "adb shell dumpsys activity activities 2>nul" | Select-String -Pattern 'topResumedActivity|mResumedActivity|ResumedActivity' | Out-String)
+        if ($actLines -match '([a-zA-Z0-9_]+\.[a-zA-Z0-9_\.]+)/') { $fgPkg = $Matches[1] }
+    }
 
     $reasons = @()
     if (-not $done) { $reasons += "timeout(${elapsed}ms>${maxMs}ms)" }
@@ -132,8 +138,8 @@ foreach ($c in $cases) {
         $xmlPath = Join-Path $artDir "${id}_ui.xml"
         $logPath = Join-Path $artDir "${id}_logcat.txt"
         cmd /c "adb exec-out screencap -p > `"$pngPath`""
-        adb shell uiautomator dump /sdcard/vani_eval_ui.xml 2>$null | Out-Null
-        adb pull /sdcard/vani_eval_ui.xml "$xmlPath" 2>$null | Out-Null
+        cmd /c "adb shell uiautomator dump /sdcard/vani_eval_ui.xml >nul 2>&1"
+        cmd /c "adb pull /sdcard/vani_eval_ui.xml `"$xmlPath`" >nul 2>&1"
         Set-Content -Path $logPath -Value $logs -Encoding UTF8
     }
 
