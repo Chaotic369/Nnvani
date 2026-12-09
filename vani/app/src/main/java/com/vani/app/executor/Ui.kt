@@ -1,4 +1,4 @@
-package com.vani.app.executor
+﻿package com.vani.app.executor
 
 import com.vani.app.data.Step
 import com.vani.app.data.StepType
@@ -21,6 +21,10 @@ interface UiNode {
     val viewId: String?
     val text: String?
     val contentDesc: String?
+    val hint: String? get() = null
+    val role: String? get() = null
+    val hasClickableAncestor: Boolean get() = clickable
+    val clickableAncestorViewId: String? get() = viewId
     val bounds: Bounds
     val editable: Boolean
     val password: Boolean
@@ -120,7 +124,7 @@ fun com.vani.app.data.Target?.isSet(): Boolean = this != null && (!viewId.isNull
 fun UiNode.walk(): Sequence<UiNode> = sequence { yield(this@walk); for (c in children) yieldAll(c.walk()) }
 
 fun UiNode.signature(): Int = walk().fold(17) { h, n ->
-    var acc = 31 * h + (n.text ?: "").hashCode() + 7 * (n.viewId ?: "").hashCode() + n.bounds.hashCode() + 13 * (n.contentDesc ?: "").hashCode() + 3 * (n.checked?.hashCode() ?: 0)
+    var acc = 31 * h + (n.text ?: "").hashCode() + 7 * (n.viewId ?: "").hashCode() + n.bounds.hashCode() + 13 * (n.contentDesc ?: "").hashCode() + 5 * (n.hint ?: "").hashCode() + 3 * (n.checked?.hashCode() ?: 0)
     if (n.focused) acc = acc xor 0x101
     if (n.selected) acc = acc xor 0x203
     if (!n.enabled) acc = acc xor 0x407
@@ -130,25 +134,62 @@ fun UiNode.signature(): Int = walk().fold(17) { h, n ->
 
 data class Match(val node: UiNode?, val x: Int, val y: Int, val how: String)
 
+/** Reads the active address bar text in Chrome, Brave, Firefox, Edge, or Opera when visible. */
+fun browserUrl(root: UiNode?): String? {
+    if (root == null) return null
+    val urlIds = setOf("url_bar", "location_bar", "mozac_browser_toolbar_url_view", "address_bar", "url_field")
+    val hit = root.walk().firstOrNull { n ->
+        val id = n.viewId?.substringAfter(":id/")?.lowercase().orEmpty()
+        id in urlIds && !n.text.isNullOrBlank()
+    } ?: return null
+    val raw = hit.text?.trim().orEmpty()
+    return if (raw.contains('.') && !raw.contains(' ')) raw else null
+}
+
 object NodeFinder {
-    /** viewId -> exact text/desc -> partial text/desc -> relative position, always preferring visible on-screen interactive nodes. */
-    fun find(root: UiNode, t: Target, screen: Pair<Int, Int>, allowPosition: Boolean = true): Match? {
+    private fun norm(s: String?): String =
+        s?.replace('\u00A0', ' ')?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+
+    private fun tokens(s: String): Set<String> =
+        s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
+
+    fun find(root: UiNode, t: Target, screen: Pair<Int, Int>, allowPosition: Boolean = true): Match? =
+        findDetailed(root, t, screen, allowPosition = allowPosition, excludeBounds = emptySet(), allowFuzzy = false)
+
+    /**
+     * Precision local matcher:
+     * 1) viewId / bare HTML id -> 2) exact text/desc/hint -> 3) prefix/substring ->
+     * 4) optional weighted multi-signal fuzzy scorer (token overlap + proximity + interactivity) ->
+     * 5) optional coordinate fallback. Skips any [excludeBounds] from prior misstaps.
+     */
+    fun findDetailed(
+        root: UiNode,
+        t: Target,
+        screen: Pair<Int, Int>,
+        allowPosition: Boolean = true,
+        excludeBounds: Set<Bounds> = emptySet(),
+        allowFuzzy: Boolean = true,
+    ): Match? {
         val (w, h) = screen
-        val all = root.walk().toList()
+        fun isExcluded(n: UiNode): Boolean {
+            if (excludeBounds.isEmpty()) return false
+            val c = n.bounds.clip(w, h)
+            return c in excludeBounds || excludeBounds.any { eb ->
+                kotlin.math.abs(eb.cx - c.cx) <= 18 && kotlin.math.abs(eb.cy - c.cy) <= 18
+            }
+        }
+        val all = root.walk().withIndex().filter { !isExcluded(it.value) }.toList()
         fun onScreen(n: UiNode) = n.visible && n.bounds.r > n.bounds.l && n.bounds.b > n.bounds.t && n.bounds.r > 0 && n.bounds.l < w && n.bounds.b > 0 && n.bounds.t < h
-        fun pick(cands: List<UiNode>): UiNode? = cands.minWithOrNull(compareBy(
-            { if (onScreen(it)) 0 else if (it.visible) 1 else 2 },
-            { if (it.enabled) 0 else 1 },
-            { if (it.clickable || it.editable || it.checked != null || it.longClickable) 0 else 1 },
-            { if (it.bounds.area > 0) it.bounds.area else Long.MAX_VALUE },
-        ))
-        /**
-         * Several elements show the very same label (two chats with one name, three "Reply" buttons): never take an
-         * arbitrary one. The place number learned with the step wins; without it, the one nearest to where it was
-         * learned. [exact] = the label matched whole (the place number only counts whole-label matches).
-         */
-        fun choose(cands: List<UiNode>, exact: Boolean): UiNode? {
-            val shown = Occurrence.distinct(cands.filter { onScreen(it) })
+        fun pick(cands: List<IndexedValue<UiNode>>): UiNode? = cands.minWithOrNull(compareBy(
+            { if (onScreen(it.value)) 0 else if (it.value.visible) 1 else 2 },
+            { if (it.value.enabled) 0 else 1 },
+            { if (it.value.clickable || it.value.editable || it.value.checked != null || it.value.longClickable) 0 else if (it.value.hasClickableAncestor) 1 else 2 },
+            { if (it.value.bounds.area > 0) it.value.bounds.area else Long.MAX_VALUE },
+            { -it.index },
+        ))?.value
+
+        fun choose(cands: List<IndexedValue<UiNode>>, exact: Boolean): UiNode? {
+            val shown = Occurrence.distinct(cands.map { it.value }.filter { onScreen(it) })
             if (shown.size < 2) return pick(cands)
             if (exact) t.nth?.let { k -> shown.getOrNull(k - 1)?.let { return it } }
             if (t.relX != null && t.relY != null) {
@@ -157,41 +198,99 @@ object NodeFinder {
             }
             return pick(cands)
         }
+
         fun toMatch(n: UiNode, how: String): Match {
             val c = n.bounds.clip(w, h)
             return Match(n, c.cx, c.cy, how)
         }
+
         t.viewId?.takeIf { it.isNotBlank() }?.let { id ->
             val short = id.substringAfter(":id/")
-            pick(all.filter { it.viewId == id }) ?: pick(all.filter { n -> n.viewId?.endsWith(":id/$short") == true })
+            pick(all.filter { it.value.viewId == id })
+                ?: pick(all.filter { n -> n.value.viewId?.endsWith(":id/$short") == true || n.value.viewId.equals(short, true) })
         }?.let { return toMatch(it, "view id") }
 
-        val txt = t.text?.takeIf { it.isNotBlank() }
-        val desc = t.contentDesc?.takeIf { it.isNotBlank() }
-        // Exact matches across text and description win before any substring match (so desc="Search" beats text="Search settings").
-        if (txt != null) choose(all.filter { it.text.equals(txt, true) }, true)?.let { return toMatch(it, "text") }
-        if (desc != null) choose(all.filter { it.contentDesc.equals(desc, true) }, true)?.let { return toMatch(it, "description") }
+        val txt = norm(t.text).takeIf { it.isNotEmpty() }
+        val desc = norm(t.contentDesc).takeIf { it.isNotEmpty() }
+
+        if (txt != null) choose(all.filter { norm(it.value.text).equals(txt, true) }, true)?.let { return toMatch(it, "text") }
+        if (desc != null) choose(all.filter { norm(it.value.contentDesc).equals(desc, true) }, true)?.let { return toMatch(it, "description") }
+        if (txt != null) choose(all.filter { norm(it.value.hint).equals(txt, true) }, true)?.let { return toMatch(it, "hint") }
+        if (desc != null) choose(all.filter { norm(it.value.hint).equals(desc, true) }, true)?.let { return toMatch(it, "hint") }
+
         if (txt != null) {
-            (choose(all.filter { it.text?.startsWith(txt, true) == true }, false) ?: choose(all.filter { it.text?.contains(txt, true) == true }, false))
+            (choose(all.filter { norm(it.value.text).startsWith(txt, true) }, false)
+                ?: choose(all.filter { norm(it.value.text).contains(txt, true) }, false)
+                ?: choose(all.filter { norm(it.value.hint).contains(txt, true) }, false))
                 ?.let { return toMatch(it, "text") }
         }
         if (desc != null) {
-            (choose(all.filter { it.contentDesc?.startsWith(desc, true) == true }, false) ?: choose(all.filter { it.contentDesc?.contains(desc, true) == true }, false))
+            (choose(all.filter { norm(it.value.contentDesc).startsWith(desc, true) }, false)
+                ?: choose(all.filter { norm(it.value.contentDesc).contains(desc, true) }, false)
+                ?: choose(all.filter { norm(it.value.hint).contains(desc, true) }, false))
                 ?.let { return toMatch(it, "description") }
         }
+
+        // Weighted multi-signal local fuzzy scorer (zero LLM, safe confidence gate)
+        val queryLabel = txt ?: desc
+        if (allowFuzzy && queryLabel != null) {
+            val qToks = tokens(queryLabel)
+            val shortId = t.viewId?.substringAfter(":id/")?.lowercase().orEmpty()
+            val scored = ArrayList<Pair<Int, UiNode>>()
+            for ((idx, n) in all) {
+                if (!onScreen(n) || !n.enabled) continue
+                val candStr = listOf(norm(n.text), norm(n.contentDesc), norm(n.hint)).filter { it.isNotEmpty() }.joinToString(" ")
+                if (candStr.isEmpty()) continue
+                var score = 0
+                val cToks = tokens(candStr)
+                if (qToks.isNotEmpty() && cToks.isNotEmpty()) {
+                    val overlap = qToks.intersect(cToks).size
+                    if (overlap > 0) {
+                        val ratio = overlap.toFloat() / maxOf(qToks.size, cToks.size).toFloat()
+                        val recall = overlap.toFloat() / qToks.size.toFloat()
+                        score += (maxOf(ratio, recall * 0.85f) * 50f).toInt()
+                    }
+                } else if (queryLabel.length >= 4 && (candStr.contains(queryLabel.take(4), true) || queryLabel.contains(candStr.take(4), true))) {
+                    score += 34
+                }
+                if (score == 0) continue
+                if (n.clickable || n.editable || n.checked != null) score += 18
+                else if (n.hasClickableAncestor) score += 12
+                if (shortId.length >= 3 && n.viewId?.lowercase()?.contains(shortId) == true) score += 15
+                if (t.relX != null && t.relY != null) {
+                    val dx = (n.bounds.cx.toFloat() / w) - t.relX
+                    val dy = (n.bounds.cy.toFloat() / h) - t.relY
+                    val d2 = dx * dx + dy * dy
+                    if (d2 <= 0.015f) score += 15
+                    else if (d2 <= 0.06f) score += 8
+                }
+                if (idx > all.size / 2) score += 2
+                if (score >= 55) scored += score to n
+            }
+            if (scored.isNotEmpty()) {
+                scored.sortByDescending { it.first }
+                val best = scored[0]
+                val second = scored.getOrNull(1)
+                if (second == null || best.first - second.first >= 8 || best.first >= 75) {
+                    return toMatch(best.second, "fuzzy")
+                }
+            }
+        }
+
         if (allowPosition && t.relX != null && t.relY != null) {
             val x = (t.relX * w).toInt().coerceIn(1, (w - 2).coerceAtLeast(1))
             val y = (t.relY * h).toInt().coerceIn(1, (h - 2).coerceAtLeast(1))
-            val under = all.filter { it.visible && it.bounds.l <= x && x <= it.bounds.r && it.bounds.t <= y && y <= it.bounds.b }
-            // Smallest visible node under the point (a hidden or off-screen node behind it must never win).
-            val hit = under.filter { it.clickable || it.checked != null || it.editable || it.longClickable }.minByOrNull { it.bounds.area }
-                ?: under.minByOrNull { it.bounds.area }
+            val under = all.filter { (_, n) -> n.visible && n.bounds.l <= x && x <= n.bounds.r && n.bounds.t <= y && y <= n.bounds.b }
+            val hit = under.filter { (_, n) -> n.clickable || n.checked != null || n.editable || n.longClickable }
+                .minWithOrNull(compareBy({ it.value.bounds.area }, { -it.index }))?.value
+                ?: under.filter { (_, n) -> n.hasClickableAncestor }
+                    .minWithOrNull(compareBy({ it.value.bounds.area }, { -it.index }))?.value
+                ?: under.minWithOrNull(compareBy({ it.value.bounds.area }, { -it.index }))?.value
             return Match(hit, x, y, "position")
         }
         return null
     }
 }
-
 sealed interface StepEvent {
     data class Started(val index: Int, val step: Step, val label: String) : StepEvent
     data class Done(val index: Int, val note: String) : StepEvent

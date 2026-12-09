@@ -1,4 +1,4 @@
-package com.vani.app.assistant
+﻿package com.vani.app.assistant
 
 import android.content.Context
 import android.content.Intent
@@ -63,8 +63,10 @@ class Controller(private val ctx: Context, private val repo: Repo, private val s
 
     /** Entry point for voice and typed commands. Local first; Gemini only when nothing local matches. */
     fun handle(command: String) {
+        runJob?.cancel()
+        runJob = null
         scope.launch {
-            set { it.copy(heard = command, error = null, status = "Understanding…", log = emptyList()) }
+            set { it.copy(heard = command, running = false, thinking = false, error = null, status = "Understanding…", log = emptyList()) }
             AppVoice.handle(ctx, command)?.let { v -> set { it.copy(status = v.say, error = null) }; return@launch }
                         val (apps, actions, aliases) = repo.snapshot()
             val matched: LocalIntent = when (val ins = InstantControls.find(ctx, command, apps, actions = actions)) {

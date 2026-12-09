@@ -1,0 +1,17 @@
+﻿{
+  "hooks": {
+    "AfterAgent": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "name": "verify-kotlin-compile",
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"$GEMINI_PROJECT_DIR/.gemini/hooks/verify_compile.ps1\"",
+            "timeout": 180000
+          }
+        ]
+      }
+    ]
+  }
+}

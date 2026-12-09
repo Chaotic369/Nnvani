@@ -1,0 +1,204 @@
+﻿[
+    {
+        "id":  "t01_timer_set",
+        "cmd":  "Set a timer for 2 minutes",
+        "cat":  "local_ctl",
+        "maxMs":  2500,
+        "expectLog":  "120s|2m",
+        "mode":  "local"
+    },
+    {
+        "id":  "t02_timer_add",
+        "cmd":  "Add 30 seconds to the timer",
+        "cat":  "local_ctl",
+        "maxMs":  2500,
+        "expectLog":  "150s|added|30s",
+        "mode":  "local",
+        "forbidLog":  "Timer set for 30s"
+    },
+    {
+        "id":  "t03_timer_pause",
+        "cmd":  "Pause the timer",
+        "cat":  "local_ctl",
+        "maxMs":  2500,
+        "expectLog":  "pause",
+        "mode":  "local"
+    },
+    {
+        "id":  "t04_timer_resume",
+        "cmd":  "Resume the timer",
+        "cat":  "local_ctl",
+        "maxMs":  2500,
+        "expectLog":  "resume",
+        "mode":  "local"
+    },
+    {
+        "id":  "t05_timer_cancel",
+        "cmd":  "Cancel the timer",
+        "cat":  "local_ctl",
+        "maxMs":  2500,
+        "expectLog":  "cancel|stop",
+        "mode":  "local"
+    },
+    {
+        "id":  "t06_blackout_on",
+        "cmd":  "Open blackout mode",
+        "cat":  "local_ctl",
+        "maxMs":  2000,
+        "expectLog":  "Blackout mode on",
+        "mode":  "local"
+    },
+    {
+        "id":  "t07_blackout_off",
+        "cmd":  "Exit blackout mode",
+        "cat":  "local_ctl",
+        "maxMs":  2000,
+        "expectLog":  "Blackout mode off",
+        "mode":  "local"
+    },
+    {
+        "id":  "t08_flash_on",
+        "cmd":  "Turn flashlight on",
+        "cat":  "local_ctl",
+        "maxMs":  2500,
+        "expectLog":  "flashlight|Flashlight",
+        "mode":  "local"
+    },
+    {
+        "id":  "t09_flash_off",
+        "cmd":  "Turn flashlight off",
+        "cat":  "local_ctl",
+        "maxMs":  2500,
+        "expectLog":  "flashlight|Flashlight",
+        "mode":  "local"
+    },
+    {
+        "id":  "t10_home",
+        "cmd":  "Go to home screen",
+        "cat":  "local_ctl",
+        "maxMs":  2500,
+        "expectLog":  "home",
+        "mode":  "local"
+    },
+    {
+        "id":  "t11_notif_read",
+        "cmd":  "Read my notifications",
+        "cat":  "local_ctl",
+        "maxMs":  3000,
+        "expectLog":  "notifications|VERIFIED",
+        "mode":  "local"
+    },
+    {
+        "id":  "t12_meta_teach",
+        "cmd":  "Vani listen I am going to teach you a skill to search trains okay so save this",
+        "cat":  "intent",
+        "maxMs":  5000,
+        "mode":  "live",
+        "forbidLog":  "Searched the web|open_url"
+    },
+    {
+        "id":  "t13_meta_correction",
+        "cmd":  "Not in Chrome in settings app",
+        "cat":  "intent",
+        "maxMs":  5000,
+        "mode":  "live",
+        "forbidLog":  "com\\.android\\.chrome"
+    },
+    {
+        "id":  "t14_missing_app",
+        "cmd":  "Open NonExistentFakeApp999",
+        "cat":  "intent",
+        "maxMs":  5000,
+        "expectLog":  "not installed|FAILED|could not find",
+        "mode":  "live"
+    },
+    {
+        "id":  "t15_barge_in_home",
+        "maxMs":  6500,
+        "cat":  "barge_in",
+        "expectLog":  "home",
+        "bargeInCmd":  "Stop go to home screen",
+        "bargeInAfterMs":  600,
+        "mode":  "live",
+        "cmd":  "Open Chrome and open wikipedia.org"
+    },
+    {
+        "id":  "t16_barge_in_timer",
+        "maxMs":  5000,
+        "cat":  "barge_in",
+        "expectLog":  "45s",
+        "bargeInCmd":  "Set a timer for 45 seconds",
+        "bargeInAfterMs":  450,
+        "mode":  "local",
+        "cmd":  "Open Settings"
+    },
+    {
+        "id":  "t17_open_settings",
+        "cmd":  "Open Settings",
+        "cat":  "native_ui",
+        "maxMs":  4500,
+        "expectPkg":  "com.android.settings",
+        "mode":  "local"
+    },
+    {
+        "id":  "t18_settings_scroll",
+        "cmd":  "Scroll down in Settings",
+        "cat":  "native_ui",
+        "maxMs":  6000,
+        "expectPkg":  "com.android.settings",
+        "mode":  "live",
+        "expectLog":  "Scrolled down|Already at the end"
+    },
+    {
+        "id":  "t19_open_calc",
+        "cmd":  "Open Calculator",
+        "cat":  "native_ui",
+        "maxMs":  4500,
+        "expectLog":  "Opened|calculator|calc",
+        "mode":  "local"
+    },
+    {
+        "id":  "t20_back_home",
+        "cmd":  "Back to home",
+        "cat":  "native_ui",
+        "maxMs":  2500,
+        "expectLog":  "home",
+        "mode":  "local"
+    },
+    {
+        "id":  "t21_web_wiki",
+        "cmd":  "Open https://en.m.wikipedia.org in Chrome",
+        "cat":  "web_dom",
+        "maxMs":  12000,
+        "expectPkg":  "com.android.chrome",
+        "mode":  "live",
+        "forbidLog":  "UNCONFIRMED"
+    },
+    {
+        "id":  "t22_web_search",
+        "cmd":  "Search the web for Jamshedpur weather",
+        "cat":  "web_dom",
+        "maxMs":  12000,
+        "expectPkg":  "com.android.chrome",
+        "mode":  "live",
+        "expectLog":  "Searched the web"
+    },
+    {
+        "id":  "t23_irctc_popup",
+        "cmd":  "Open https://www.irctc.co.in/nget/train-search and dismiss any language popup",
+        "cat":  "web_dom",
+        "maxMs":  18000,
+        "expectPkg":  "com.android.chrome",
+        "mode":  "live",
+        "forbidLog":  "safevalue|app switcher"
+    },
+    {
+        "id":  "t24_irctc_search",
+        "cmd":  "Search trains between Ranchi and Howrah on irctc.co.in",
+        "cat":  "web_dom",
+        "maxMs":  28000,
+        "expectPkg":  "com.android.chrome",
+        "mode":  "live",
+        "forbidLog":  "UNCONFIRMED|app switcher"
+    }
+]

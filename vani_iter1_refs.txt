@@ -1,0 +1,595 @@
+﻿=== FILE: C:\DevCore\workspace\Nnvani\vani\app\src\main\java\com\vani\app\VaniApp.kt ===
+package com.vani.app
+
+import android.app.Application
+import android.content.Context
+import com.vani.app.assistant.*
+import com.vani.app.data.*
+import com.vani.app.executor.OverlayManager
+import com.vani.app.gemini.GeminiClient
+import com.vani.app.recorder.Recorder
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.HiltAndroidApp
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@HiltAndroidApp
+class VaniApp : Application() {
+    @Inject lateinit var settings: SettingsRepo
+    @Inject lateinit var controller: Controller
+    @Inject lateinit var overlay: OverlayManager
+    @Inject lateinit var recorder: Recorder
+    @Inject lateinit var repo: Repo
+    @Inject lateinit var gemini: com.vani.app.gemini.GeminiClient
+    @Volatile var latestPrefs: Prefs = Prefs()
+        val live: LiveSession by lazy { LiveSession(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                    var wakeStarted = false
+                    settings.prefs.collect {
+                        latestPrefs = it
+                        // Keep Vani always listening (also with the screen off) when the wake word is enabled.
+                        if (it.wakeEnabled && !wakeStarted) { wakeStarted = true; runCatching { WakeControl.start(this@VaniApp, it.wakeEngine) } }
+                    }
+                }
+        controller.onStatus = { overlay.showPill(it) }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { repo.installedApps() }                                       // app list
+            runCatching { repo.warm() }                                                // saved actions, shortcuts, phone contacts
+            runCatching { repo.matcher().match("open warm up") }                       // compiles the ~40 control patterns and the matcher before the first real command
+            runCatching { if (!settings.geminiKey().isNullOrBlank()) gemini.preconnect() }
+            runCatching { com.vani.app.executor.ScreenOcr.warm() }
+        }   // everything the first command would otherwise build, built now, off the main thread
+    }
+    companion object { fun get(c: Context) = c.applicationContext as VaniApp }
+}
+
+@Module @InstallIn(SingletonComponent::class)
+object AppModule {
+    @Provides @Singleton fun db(@ApplicationContext c: Context) = VaniDb.build(c)
+    @Provides @Singleton fun settings(@ApplicationContext c: Context) = SettingsRepo(c)
+    @Provides @Singleton fun repo(@ApplicationContext c: Context, db: VaniDb) = Repo(c, db.dao())
+    @Provides @Singleton fun gemini(s: SettingsRepo) = GeminiClient(s)
+    @Provides @Singleton fun controller(@ApplicationContext c: Context, r: Repo, s: SettingsRepo, g: GeminiClient) = Controller(c, r, s, g)
+    @Provides @Singleton fun overlay(@ApplicationContext c: Context) = OverlayManager(c)
+    @Provides @Singleton fun recorder(@ApplicationContext c: Context) = Recorder(c.packageName)
+}
+
+=== FILE: vani\app\src\main\java\com\vani\app\executor\BlackoutOverlay.kt (command & timer state) ===
+--- lines 29..56 ---
+29: 
+30: /**
+31:  * Instant, zero-animation timer / stopwatch + fullscreen blackout controller.
+32:  * Caches the loaded blackout WebView in memory so re-entering blackout takes ~1 frame.
+33:  */
+34: object BlackoutOverlay {
+35:     private val main = Handler(Looper.getMainLooper())
+36:     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+37:     private var prefsJob: Job? = null
+38: 
+39:     private var web: WebView? = null
+40:     private var lp: WindowManager.LayoutParams? = null
+41:     private var cachedWeb: WebView? = null
+42:     private var cachedSvc: VaniAccessibilityService? = null
+43:     private var cachedReady = false
+44:     private var ready = false
+45:     private val queue = ArrayList<String>()
+46: 
+47:     private val SCREEN_TOOLS = setOf(
+48:         "launch_app", "open_url", "open_settings", "window_manage",
+49:         "tap_element", "tap_coordinates", "double_tap", "long_press",
+50:         "type_text", "press_key", "scroll", "swipe", "global_action",
+51:         "read_screen", "web_search", "whatsapp_message", "telegram_message",
+52:         "gmail_send", "call", "run_skill", "type_password"
+53:     )
+54: 
+55:     @Volatile var active = false
+56:         private set
+--- lines 64..91 ---
+64:     private var lastLvlVal = -1f
+65: 
+66:     @Volatile var hasTimer = false
+67:         private set
+68:     @Volatile var timerType = "timer"
+69:         private set
+70:     @Volatile var timerLenMs = 0L
+71:         private set
+72:     @Volatile var timerFromMs = 0L
+73:         private set
+74:     @Volatile var timerPausedAtMs = 0L
+75:         private set
+76:     @Volatile var timerLabel = ""
+77:         private set
+78:     @Volatile var timerDone = false
+79:         private set
+80: 
+81:     private var lastPushedClock = ""
+82:     private var lastPushedLabel = ""
+83:     private var lastPushedPaused = false
+84:     private var lastPushedDone = false
+85: 
+86:     private var tickerRunning = false
+87:     private val tickRunnable = object : Runnable {
+88:         override fun run() {
+89:             if (!hasTimer) { tickerRunning = false; return }
+90:             val now = System.currentTimeMillis()
+91:             val elapsed = (if (timerPausedAtMs > 0L) timerPausedAtMs else now) - timerFromMs
+--- lines 90..117 ---
+90:             val now = System.currentTimeMillis()
+91:             val elapsed = (if (timerPausedAtMs > 0L) timerPausedAtMs else now) - timerFromMs
+92:             val displayMs = if (timerType == "sw") elapsed.coerceAtLeast(0L) else (timerLenMs - elapsed + 999L).coerceAtLeast(0L)
+93:             if (timerType != "sw" && !timerDone && elapsed >= timerLenMs) {
+94:                 timerDone = true
+95:                 playBeep()
+96:                 main.postDelayed({
+97:                     if (hasTimer && timerDone) {
+98:                         if (black) clearTimerOnly() else close()
+99:                     }
+100:                 }, 2500L)
+101:             }
+102:             if (!black) {
+103:                 val clock = if (timerDone) "Done" else formatMs(displayMs)
+104:                 val paused = timerPausedAtMs > 0L
+105:                 if (clock != lastPushedClock || timerLabel != lastPushedLabel || paused != lastPushedPaused || timerDone != lastPushedDone) {
+106:                     lastPushedClock = clock; lastPushedLabel = timerLabel; lastPushedPaused = paused; lastPushedDone = timerDone
+107:                     svc()?.let { s ->
+108:                         VaniApp.get(s).overlay.updateMainTimer(
+109:                             visible = true, label = timerLabel, clock = clock, paused = paused, done = timerDone
+110:                         )
+111:                     }
+112:                 }
+113:             }
+114:             main.postDelayed(this, if (timerPausedAtMs > 0L && !timerDone) 1000L else 500L)
+115:         }
+116:     }
+117: 
+--- lines 154..181 ---
+154:     }
+155: 
+156:     fun command(op: String, seconds: String, label: String): String {
+157:         val s = svc() ?: throw StepFailure("FAILED: the accessibility service is off.")
+158:         val cleanLabel = label.trim().take(40)
+159:         return when (op.trim().lowercase(Locale.US)) {
+160:             "timer" -> {
+161:                 val sec = seconds.toDoubleOrNull()?.toLong()?.takeIf { it > 0 }
+162:                     ?: throw StepFailure("FAILED: say how long the timer is.")
+163:                 hasTimer = true; active = true
+164:                 timerType = "timer"; timerLenMs = sec * 1000L; timerFromMs = System.currentTimeMillis()
+165:                 timerPausedAtMs = 0L; timerLabel = cleanLabel; timerDone = false
+166:                 if (!black) VaniApp.get(s).overlay.ensureMainOverlayForTimer { close() }
+167:                 startTicker()
+168:                 if (black) pushTimerToWeb()
+169:                 "Timer set for ${sec}s"
+170:             }
+171:             "stopwatch" -> {
+172:                 hasTimer = true; active = true
+173:                 timerType = "sw"; timerLenMs = 0L; timerFromMs = System.currentTimeMillis()
+174:                 timerPausedAtMs = 0L; timerLabel = cleanLabel; timerDone = false
+175:                 if (!black) VaniApp.get(s).overlay.ensureMainOverlayForTimer { close() }
+176:                 startTicker()
+177:                 if (black) pushTimerToWeb()
+178:                 "Stopwatch started"
+179:             }
+180:             "pause" -> {
+181:                 if (!hasTimer) throw StepFailure("FAILED: no Vani timer is running.")
+--- lines 181..208 ---
+181:                 if (!hasTimer) throw StepFailure("FAILED: no Vani timer is running.")
+182:                 togglePause()
+183:                 if (timerPausedAtMs > 0L) "Timer paused" else "Timer resumed"
+184:             }
+185:             "resume" -> {
+186:                 if (!hasTimer) throw StepFailure("FAILED: no Vani timer is running.")
+187:                 if (timerPausedAtMs > 0L) togglePause()
+188:                 "Timer resumed"
+189:             }
+190:             "restart" -> {
+191:                 if (!hasTimer) throw StepFailure("FAILED: no Vani timer is running.")
+192:                 restartTimer()
+193:                 "Timer restarted"
+194:             }
+195:             "label" -> {
+196:                 if (!hasTimer) throw StepFailure("FAILED: no Vani timer is running.")
+197:                 timerLabel = cleanLabel
+198:                 lastPushedClock = ""
+199:                 if (black) runWeb("label(${JSONObject.quote(timerLabel)})")
+200:                 "Label set"
+201:             }
+202:             "blackout", "black", "black_mode" -> {
+203:                 active = true
+204:                 runOnMain { setBlack(true) }
+205:                 "Blackout mode on"
+206:             }
+207:             "blackout_off", "black_off", "normal" -> {
+208:                 if (!black) return "Blackout mode is already off"
+--- lines 211..238 ---
+211:             }
+212:             "cancel", "stop" -> {
+213:                 if (black && hasTimer) { clearTimerOnly(); "Timer stopped" }
+214:                 else { close(); "Timer stopped" }
+215:             }
+216:             else -> throw StepFailure("FAILED: unknown timer command '$op'.")
+217:         }
+218:     }
+219: 
+220:     private fun clearTimerOnly() {
+221:         hasTimer = false; timerDone = false; timerPausedAtMs = 0L; lastPushedClock = ""
+222:         runOnMain {
+223:             main.removeCallbacks(tickRunnable); tickerRunning = false
+224:             svc()?.let { VaniApp.get(it).overlay.updateMainTimer(false, "", "", false, false) }
+225:             if (black) runWeb("clearTimer()")
+226:         }
+227:     }
+228: 
+229:     fun togglePause() {
+230:         if (!hasTimer) return
+231:         val now = System.currentTimeMillis()
+232:         if (timerPausedAtMs > 0L) { timerFromMs += (now - timerPausedAtMs); timerPausedAtMs = 0L }
+233:         else timerPausedAtMs = now
+234:         lastPushedClock = ""
+235:         if (black) pushTimerToWeb()
+236:     }
+237: 
+238:     fun restartTimer() {
+--- lines 237..264 ---
+237: 
+238:     fun restartTimer() {
+239:         if (!hasTimer) return
+240:         val now = System.currentTimeMillis()
+241:         timerFromMs = now; timerDone = false
+242:         if (timerPausedAtMs > 0L) timerPausedAtMs = now
+243:         lastPushedClock = ""
+244:         if (black) pushTimerToWeb()
+245:     }
+246: 
+247:     fun enterBlackoutFromMain() {
+248:         if (!active) active = true
+249:         runOnMain { setBlack(true) }
+250:     }
+251: 
+252:     fun cancel(): Boolean { if (!active && !hasTimer) return false; close(); return true }
+253: 
+254:     fun level(l: Float) {
+255:         if (!active || !black) return
+256:         val clamped = l.coerceIn(0f, 1f)
+257:         val n = System.currentTimeMillis()
+258:         if (n - lastLvlSent >= 55L) {
+259:             val quiet = clamped < 0.015f
+260:             if (!(quiet && lastLvlVal == 0f)) {
+261:                 lastLvlSent = n
+262:                 lastLvlVal = if (quiet) 0f else clamped
+263:                 runWeb("orbLvl(${"%.3f".format(Locale.US, lastLvlVal)})")
+264:             }
+--- lines 312..339 ---
+312: 
+313:     fun close() {
+314:         active = false; hasTimer = false; timerDone = false; timerPausedAtMs = 0L; lastPushedClock = ""
+315:         runOnMain {
+316:             main.removeCallbacks(tickRunnable); tickerRunning = false
+317:             val s = svc()
+318:             s?.let {
+319:                 val ov = VaniApp.get(it).overlay
+320:                 ov.updateMainTimer(false, "", "", false, false)
+321:                 if (black) { black = false; ov.blackoutChanged(false) }
+322:             } ?: run { black = false }
+323:             detachWebNow(destroy = (s == null))
+324:         }
+325:     }
+326: 
+327:     private fun detachWebNow(destroy: Boolean) {
+328:         prefsJob?.cancel(); prefsJob = null
+329:         queue.clear()
+330:         val v = web
+331:         if (v != null) {
+332:             runCatching { v.evaluateJavascript("black(false)", null) }
+333:             runCatching { wm()?.removeView(v) }
+334:             runCatching { v.onPause() }
+335:         }
+336:         web = null; lp = null; ready = false
+337:         if (destroy) {
+338:             cachedWeb?.let { cv -> runCatching { cv.destroy() } }
+339:             cachedWeb = null; cachedSvc = null; cachedReady = false
+--- lines 341..368 ---
+341:     }
+342: 
+343:     private fun pushTimerToWeb() {
+344:         if (!hasTimer) { runWeb("clearTimer()"); return }
+345:         runWeb("syncTimer(${JSONObject.quote(timerType)},$timerLenMs,$timerFromMs,$timerPausedAtMs,${JSONObject.quote(timerLabel)},$timerDone)")
+346:     }
+347: 
+348:     private fun runWeb(js: String) = runOnMain {
+349:         if (!active || !black) return@runOnMain
+350:         ensureBlackoutWeb()
+351:         if (ready) web?.evaluateJavascript(js, null) else queue.add(js)
+352:     }
+353: 
+354:     private fun startLivePrefsSync(s: Context) {
+355:         prefsJob?.cancel()
+356:         prefsJob = scope.launch {
+357:             var lastAcc = ""
+358:             var lastWdg = ""
+359:             VaniApp.get(s).settings.prefs.collect { p ->
+360:                 if (!black || !ready) return@collect
+361:                 if (p.accent != lastAcc) { lastAcc = p.accent; web?.evaluateJavascript("accent(${JSONObject.quote(p.accent)})", null) }
+362:                 if (p.widgets != lastWdg) { lastWdg = p.widgets; web?.evaluateJavascript("wstyle(${JSONObject.quote(p.widgets)})", null) }
+363:             }
+364:         }
+365:     }
+366: 
+367:     private fun makeParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
+368:         WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+--- lines 389..416 ---
+389:         sb.append("accent(").append(JSONObject.quote(prefs.accent)).append(");")
+390:         sb.append("wstyle(").append(JSONObject.quote(prefs.widgets)).append(");")
+391:         if (hasTimer) {
+392:             sb.append("syncTimer(").append(JSONObject.quote(timerType)).append(',').append(timerLenMs)
+393:                 .append(',').append(timerFromMs).append(',').append(timerPausedAtMs).append(',')
+394:                 .append(JSONObject.quote(timerLabel)).append(',').append(timerDone).append(");")
+395:         } else {
+396:             sb.append("clearTimer();")
+397:         }
+398:         sb.append("black(true,").append(cx).append(',').append(cy).append(");")
+399:         sb.append("orbMode(").append(lastMode).append(");")
+400:         if (lastMode == OverlayManager.ORB_SPEAKING) sb.append("speak(true);aiOn(true);")
+401:         return sb.toString()
+402:     }
+403: 
+404:     private fun ensureBlackoutWeb() {
+405:         if (web != null) return
+406:         val s = svc() ?: return
+407:         val p = makeParams()
+408: 
+409:         // Fast path: re-attach cached WebView in ~1 frame with zero HTML reload
+410:         val reused = cachedWeb
+411:         if (reused != null && cachedSvc === s && cachedReady) {
+412:             runCatching { reused.onResume() }
+413:             if (runCatching { wm()?.addView(reused, p) }.isSuccess) {
+414:                 web = reused; lp = p; ready = true
+415:                 reused.setBackgroundColor(0)
+416:                 reused.evaluateJavascript(buildSyncScript(s), null)
+--- lines 460..487 ---
+460:         } else {
+461:             detachWebNow(destroy = false)
+462:             if (hasTimer) {
+463:                 VaniApp.get(s).overlay.ensureMainOverlayForTimer { close() }
+464:                 startTicker()
+465:             } else {
+466:                 active = false
+467:             }
+468:         }
+469:     }
+470: 
+471:     private class Bridge(private val c: Context) {
+472:         private var artKey = ""
+473:         private var art = ""
+474: 
+475:         private fun player(): MediaController? = runCatching {
+476:             val l = c.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(c, NotificationCleaner::class.java))
+477:             l.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: l.firstOrNull()
+478:         }.getOrNull()
+479: 
+480:         @JavascriptInterface fun media(): String {
+481:             val m = player() ?: return ""
+482:             val md = m.metadata ?: return ""
+483:             val title = md.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
+484:                 ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.takeIf { it.isNotBlank() } ?: return ""
+485:             val artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
+486:                 ?: md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.takeIf { it.isNotBlank() }
+487:                 ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
+--- lines 518..545 ---
+518: 
+519:         @JavascriptInterface fun syncState(fromMs: Double, pausedAtMs: Double, done: Boolean, label: String) {
+520:             timerFromMs = fromMs.toLong(); timerPausedAtMs = pausedAtMs.toLong()
+521:             timerDone = done; timerLabel = label.take(40)
+522:         }
+523: 
+524:         @JavascriptInterface fun blackout(on: Boolean) { runOnMain { if (!on && !black && web != null) detachWebNow(false) else setBlack(on) } }
+525:         @JavascriptInterface fun nav(cmd: String) {
+526:             runOnMain {
+527:                 val s = svc() ?: return@runOnMain
+528:                 val act = when (cmd) {
+529:                     "back" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+530:                     "home" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
+531:                     "recents" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
+532:                     else -> return@runOnMain
+533:                 }
+534:                 setBlack(false)
+535:                 main.postDelayed({ runCatching { s.performGlobalAction(act) } }, 25L)
+536:             }
+537:         }
+538:         @JavascriptInterface fun stop() { if (black && hasTimer) clearTimerOnly() else close() }
+539:         @JavascriptInterface fun beep() { playBeep() }
+540:         @JavascriptInterface fun move(dx: Double, dy: Double) {}
+541:         @JavascriptInterface fun pos(x: Double, y: Double) {}
+542:         @JavascriptInterface fun focus(on: Boolean) {
+543:             runOnMain {
+544:                 val p = lp ?: return@runOnMain
+545:                 p.flags = if (on) p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+=== FILE: vani\app\src\main\java\com\vani\app\assistant\LocalLive.kt (lines 660..730) ===
+660:     }
+661: 
+662:     // ---------------------------------------------------------------- Instant Live mode switching & Vani settings
+663:     private suspend fun tryTimerOrBlackoutCommand(norm: String): Boolean {
+664:         suspend fun runTimer(op: String, sec: Long = 0L, lbl: String = ""): Boolean {
+665:             val (_, note) = live.runLocalTool("vani_timer", buildJsonObject {
+666:                 put("op", op)
+667:                 if (sec > 0L) put("seconds", sec.toString())
+668:                 if (lbl.isNotBlank()) put("label", lbl)
+669:             })
+670:             val clean = note.replace(Regex("^(VERIFIED|UNCONFIRMED|FAILED):\\s*"), "")
+671:             Log.i(TAG, "Fast-path vani_timer($op, sec=$sec, lbl='$lbl'): $clean")
+672:             say(clean)
+673:             return true
+674:         }
+675: 
+676:         // 1. Blackout / Black mode OFF
+677:         if (Regex("\\b(exit|close|stop|leave|turn off|disable|end|quit)\\b.*\\b(black\\s*out|black\\s*mode)\\b").containsMatchIn(norm) ||
+678:             Regex("\\b(black\\s*out|black\\s*mode)\\s+(off|stop|close|band)\\b").containsMatchIn(norm) || (com.vani.app.executor.BlackoutOverlay.black && Regex("\\b(normal\\s+mode|exit\\s+black|back\\s+to\\s+normal)\\b").containsMatchIn(norm))) {
+679:             return runTimer("blackout_off")
+680:         }
+681: 
+682:         // 2. Blackout / Black mode ON
+683:         if (Regex("\\b(black\\s*out|black\\s*mode)\\b").containsMatchIn(norm)) {
+684:             return runTimer("blackout")
+685:         }
+686: 
+687:         // 3. Stop / Cancel / Pause / Resume / Restart timer or stopwatch
+688:         if (Regex("\\b(stop|cancel|close|end|dismiss|delete|clear|remove)\\b.*\\b(timer|countdown|stopwatch)\\b").containsMatchIn(norm)) {
+689:             return runTimer("cancel")
+690:         }
+691:         if (Regex("\\b(pause)\\b.*\\b(timer|countdown|stopwatch)\\b").containsMatchIn(norm)) {
+692:             return runTimer("pause")
+693:         }
+694:         if (Regex("\\b(resume|continue|unpause)\\b.*\\b(timer|countdown|stopwatch)\\b").containsMatchIn(norm)) {
+695:             return runTimer("resume")
+696:         }
+697:         if (Regex("\\b(restart|reset)\\b.*\\b(timer|countdown|stopwatch)\\b").containsMatchIn(norm)) {
+698:             return runTimer("restart")
+699:         }
+700: 
+701:         // 4. Label timer
+702:         Regex("\\b(?:label|rename|name)\\s+(?:the\\s+)?(?:timer|stopwatch|countdown)\\s+(?:as\\s+|to\\s+)?(.+)$").find(norm)?.let { m ->
+703:             return runTimer("label", lbl = m.groupValues[1].trim())
+704:         }
+705: 
+706:         // 5. Stopwatch
+707:         if (Regex("\\bstopwatch\\b").containsMatchIn(norm) && !Regex("\\b(stop|cancel|pause|resume|restart)\\b").containsMatchIn(norm)) {
+708:             val lbl = Regex("\\b(?:for|called|named|labeled)\\s+(.+)$").find(norm)?.groupValues?.get(1)?.trim().orEmpty()
+709:             return runTimer("stopwatch", lbl = lbl)
+710:         }
+711: 
+712:         // 6. Countdown / Timer with duration (hours / minutes / seconds)
+713:         if (Regex("\\b(timer|countdown)\\b").containsMatchIn(norm)) {
+714:             var totalSec = 0L
+715:             Regex("(\\d+(?:\\.\\d+)?)\\s*(?:hours?|hrs?|h\\b)").findAll(norm).forEach { totalSec += (it.groupValues[1].toDouble() * 3600).toLong() }
+716:             Regex("(\\d+(?:\\.\\d+)?)\\s*(?:minutes?|mins?|m\\b)").findAll(norm).forEach { totalSec += (it.groupValues[1].toDouble() * 60).toLong() }
+717:             Regex("(\\d+(?:\\.\\d+)?)\\s*(?:seconds?|secs?|s\\b)").findAll(norm).forEach { totalSec += it.groupValues[1].toDouble().toLong() }
+718:             if (totalSec > 0L) {
+719:                 val lbl = Regex("\\b(?:called|named|labeled)\\s+(.+)$").find(norm)?.groupValues?.get(1)?.trim().orEmpty()
+720:                 return runTimer("timer", sec = totalSec, lbl = lbl)
+721:             }
+722:         }
+723:         return false
+724:     }
+725: 
+726:     private suspend fun tryWindowCommand(norm: String): Boolean {
+727:         suspend fun runWin(action: String, app1: String = "", app2: String = "", pos: String = "", name: String = ""): Boolean {
+728:             val (_, note) = live.runLocalTool("window_manage", buildJsonObject {
+729:                 put("action", action)
+730:                 if (app1.isNotBlank()) put("app1", app1)
+=== FILE: vani\app\src\main\java\com\vani\app\assistant\LocalLive.kt (lines 1054..1160) ===
+1054: 
+1055:     // ---------------------------------------------------------------- Turns (typed + voice)
+1056:     fun submit(t0: String, typed: Boolean = true) {
+1057:         val clean = pretty(t0)
+1058:         if (clean.isEmpty()) return
+1059:         if (STOP.matches(clean)) {
+1060:             cancelTurn()
+1061:             live.addEntry("info", "Stopped")
+1062:             app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+1063:             if (active && wantMic) scheduleListen(120L)
+1064:             return
+1065:         }
+1066:         val mySeq = ++turnSeq
+1067:         turnJob?.cancel()
+1068:         turnJob = live.scope.launch {
+1069:             handleVoiceUtterance(clean, mySeq, typed = typed)
+1070:         }
+1071:     }
+1072: 
+1073:     private fun cancelTurn() {
+1074:         turnSeq++
+1075:         turnJob?.cancel(); turnJob = null
+1076:         stopSpeaking()
+1077:     }
+1078: 
+1079:     private suspend fun handleVoiceUtterance(rawText: String, mySeq: Int, typed: Boolean = false) {
+1080:         if (!active || mySeq != turnSeq) return
+1081:         var text = rawText.trim()
+1082:         val inBlackout = com.vani.app.executor.BlackoutOverlay.black
+1083:         if (!typed && app.latestPrefs.vaniFirst && !inBlackout && !STOP.matches(text)) {
+1084:             val rest = VaniGate.strip(text)
+1085:             if (rest == null) {
+1086:                 if (System.currentTimeMillis() - live.askedAt > 20_000L) {
+1087:                     Log.i(TAG, "vaniFirst gate ignored (say 'Vani ...'): '$text'")
+1088:                     app.overlay.updateLive("Say \"Vani\" first…")
+1089:                     scheduleListen(30L)
+1090:                     return
+1091:                 }
+1092:             } else if (rest.isEmpty()) {
+1093:                 live.askedAt = System.currentTimeMillis()
+1094:                 say("Yes?")
+1095:                 return
+1096:             } else {
+1097:                 text = rest
+1098:             }
+1099:         } else if (inBlackout) {
+1100:             VaniGate.strip(text)?.takeIf { it.isNotBlank() }?.let { text = it }
+1101:         }
+1102:         live.askedAt = System.currentTimeMillis()
+1103:         if (STOP.matches(text)) {
+1104:             stopSpeaking()
+1105:             live.addEntry("info", "Stopped")
+1106:             app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+1107:             scheduleListen(120L)
+1108:             return
+1109:         }
+1110: 
+1111:         val norm = rescueFastCommand(normalizeCmd(text))
+1112: 
+1113:         // 0. Instant Live mode switching & Vani app settings control
+1114:         if (tryVaniModeOrSetting(norm)) return
+1115:         if (tryWindowCommand(norm)) return
+1116:         if (tryTimerOrBlackoutCommand(norm)) return
+1117: 
+1118:         // 1. Compound local command chaining ("flash on and open camera", "volume up then go home")
+1119:         val parts = norm.split(Regex("\\s+(?:and then|then|and)\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+1120:         if (parts.size in 2..3) {
+1121:             val allLocal = parts.all { p ->
+1122:                 val itn = matchLocalIntent(p)
+1123:                 itn is LocalIntent.Control || itn is LocalIntent.OpenApp || isFastClose(p) || resolveFuzzyApp(p) != null
+1124:             }
+1125:             if (allLocal) {
+1126:                 Log.i(TAG, "Fast-path chain (${parts.size} steps): $norm")
+1127:                 for ((idx, p) in parts.withIndex()) {
+1128:                     if (!active || mySeq != turnSeq) return
+1129:                     executeSingleLocal(p, silentRearm = idx < parts.lastIndex)
+1130:                     if (idx < parts.lastIndex) delay(220L)
+1131:                 }
+1132:                 return
+1133:             }
+1134:         }
+1135: 
+1136:         // 2. Single fast-path control / app / contact / non-risky saved skill
+1137:         if (executeSingleLocal(norm, silentRearm = false)) return
+1138: 
+1139:         // 3. Instant local math (exact, zero LLM latency)
+1140:         tryLocalMath(norm)?.let { ans ->
+1141:             Log.i(TAG, "Fast-path math: $norm -> $ans")
+1142:             say(ans)
+1143:             return
+1144:         }
+1145: 
+1146:         // 4. Smart direct YouTube / Web search
+1147:         SEARCH_YT_RX.matchEntire(norm)?.let { m ->
+1148:             val q = (m.groupValues[1].ifBlank { m.groupValues[2] }).trim()
+1149:             if (q.isNotEmpty()) {
+1150:                 Log.i(TAG, "Fast-path YouTube search: $q")
+1151:                 val url = "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(q)
+1152:                 val (ok, note) = live.runLocalTool("open_url", buildJsonObject { put("url", url) })
+1153:                 if (ok) confirmQuietly("Searching YouTube for $q.") else say(note.take(120), false)
+1154:                 return
+1155:             }
+1156:         }
+1157:         SEARCH_WEB_RX.matchEntire(norm)?.let { m ->
+1158:             val q = m.groupValues[1].trim()
+1159:             if (q.isNotEmpty()) {
+1160:                 Log.i(TAG, "Fast-path web search: $q")
+

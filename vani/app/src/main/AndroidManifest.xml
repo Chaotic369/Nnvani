@@ -76,6 +76,11 @@
                         <action android:name="com.vani.app.RUN_ACTION"/>
                     </intent-filter>
                 </receiver>
+                <receiver android:name=".assistant.EvalReceiver" android:exported="true">
+                    <intent-filter>
+                        <action android:name="com.vani.app.EVAL"/>
+                    </intent-filter>
+                </receiver>
         <activity android:name=".assistant.ShortcutPickActivity" android:exported="false" android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"/>

@@ -233,6 +233,8 @@ When you finish a task, say so in one short sentence. If the user says stop or g
     /** Fast end-of-speech detection in the Live setup. Switched off for the session if the server refuses the setup with it. */
     @Volatile private var fastVad = true
     val active = MutableStateFlow(false)
+    @Volatile internal var starting = false
+        private set
     /** True while the microphone is streaming to Gemini (a typed chat can run with the mic off). */
     val micOn = MutableStateFlow(false)
     /** Transcript shown in the Chat tab: you / vani / action lines, kept across sessions, streaming while Vani speaks. */
@@ -384,49 +386,55 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         if (on) { if (ready) startMic() } else { micJob?.cancel(); micJob = null; micOn.value = false }
     }
 
-    fun start(source: String = "", mic: Boolean = true, forceLocal: Boolean = false) {
-        if (active.value) return
-        val fail = { msg: String -> app.controller.setNotice(msg); app.controller.onWakeResume?.invoke() }
+    fun start(source: String = "", mic: Boolean = true, forceLocal: Boolean = false, forceCloud: Boolean = false) {
+        if (active.value || starting) return
+        val fail = { msg: String -> starting = false; app.controller.setNotice(msg); app.controller.onWakeResume?.invoke() }
         if (mic && app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             fail("Microphone permission is missing. Grant it in Settings > Permissions."); return
         }
         if (VaniAccessibilityService.instance == null) {
             fail("Live mode needs the accessibility service. Enable it in Settings > Permissions."); return
         }
+        starting = true
         scope.launch {
-            val engine = app.settings.prefsNow().liveEngine
-            val useSystem = false
-            val useLocal = forceLocal || engine == "local" || engine == "system"
-            val key = app.settings.geminiKey()
-            if (useLocal) {
-                if (!android.speech.SpeechRecognizer.isRecognitionAvailable(app)) { fail("This phone has no speech recogniser (Google Soda). Enable Google Speech Services or switch to Gemini Live in Settings."); return@launch }
-            } else if (key.isNullOrBlank()) { fail("No Gemini API key saved. Add one in Settings, or switch Live engine to Local."); return@launch }
-            localMode = useLocal; fastVad = true
-            chain = !useLocal && InstantControls.chain(app); chainBuf.setLength(0); chainRan.clear(); chainAt = 0L
-            ready = false; micWanted = mic; micOn.value = false
-                        liveModel = app.settings.liveModelNow()
-            val prefsNow = app.settings.prefsNow(); voiceOut = prefsNow.voiceOutput; policy = sendingPolicy(prefsNow.askBeforeSend); wakeRule = if (prefsNow.vaniFirst) VaniGate.WAKE_RULE else ""
-            launch(Dispatchers.IO) { app.repo.warm() }
-            launch(Dispatchers.IO) { runCatching { SystemControl.warmTorch(app) } }
-            catalog = runCatching { skills.catalog() }.getOrDefault("")
-            recent = runCatching { TaskJournal.summary(TaskJournal.load(app)) }.getOrDefault("")
-            trace.clear()
-            app.controller.cancelListening()
-            app.controller.onWakePause?.invoke()
-            active.value = true
-            if (source != "Always on") askedAt = System.currentTimeMillis()   // started on purpose (wake word, tap): the first command needs no "Vani"
-            epoch++
-            val token = epoch
-            started = System.currentTimeMillis(); sid = started; endedAt = 0; actionCount = 0
-            entries.clear(); buf.setLength(0); lastKind = ""
-            playQueue = Channel<ByteArray>(Channel.UNLIMITED)
-            LiveService.local = useLocal
-            LiveService.system = useSystem
-            runCatching { LiveService.start(app) }   // may be refused from the background; the wake-word service then keeps the process alive
-            val ps = app.settings.prefsNow()
-            app.overlay.showLive(com.vani.app.executor.OverlayStyle(ps.overlayOpacity, ps.overlayBg, ps.overlayText, ps.overlayRadius, ps.overlayOrb, ps.overlayOutline)) { stop() }
-            if (useLocal) { app.overlay.updateLive("Starting fast local..."); local.begin(token) }
-            else { app.overlay.updateLive("Connecting…"); connect(key!!, token) }
+            try {
+                val engine = app.settings.prefsNow().liveEngine
+                val useSystem = false
+                val useLocal = if (forceCloud) false else (forceLocal || engine == "local" || engine == "system")
+                val key = app.settings.geminiKey()
+                if (useLocal) {
+                    if (mic && !android.speech.SpeechRecognizer.isRecognitionAvailable(app)) { fail("This phone has no speech recogniser (Google Soda). Enable Google Speech Services or switch to Gemini Live in Settings."); return@launch }
+                } else if (key.isNullOrBlank()) { fail("No Gemini API key saved. Add one in Settings, or switch Live engine to Local."); return@launch }
+                localMode = useLocal; fastVad = true
+                chain = !useLocal && InstantControls.chain(app); chainBuf.setLength(0); chainRan.clear(); chainAt = 0L
+                ready = false; micWanted = mic; micOn.value = false
+                            liveModel = app.settings.liveModelNow()
+                val prefsNow = app.settings.prefsNow(); voiceOut = prefsNow.voiceOutput; policy = sendingPolicy(prefsNow.askBeforeSend); wakeRule = if (prefsNow.vaniFirst) VaniGate.WAKE_RULE else ""
+                launch(Dispatchers.IO) { app.repo.warm() }
+                launch(Dispatchers.IO) { runCatching { SystemControl.warmTorch(app) } }
+                catalog = runCatching { skills.catalog() }.getOrDefault("")
+                recent = runCatching { TaskJournal.summary(TaskJournal.load(app)) }.getOrDefault("")
+                trace.clear()
+                app.controller.cancelListening()
+                app.controller.onWakePause?.invoke()
+                active.value = true
+                starting = false
+                if (source != "Always on") askedAt = System.currentTimeMillis()   // started on purpose (wake word, tap): the first command needs no "Vani"
+                epoch++
+                val token = epoch
+                started = System.currentTimeMillis(); sid = started; endedAt = 0; actionCount = 0
+                entries.clear(); buf.setLength(0); lastKind = ""
+                playQueue = Channel<ByteArray>(Channel.UNLIMITED)
+                LiveService.local = useLocal
+                LiveService.system = useSystem
+                runCatching { LiveService.start(app) }   // may be refused from the background; the wake-word service then keeps the process alive
+                val ps = app.settings.prefsNow()
+                app.overlay.showLive(com.vani.app.executor.OverlayStyle(ps.overlayOpacity, ps.overlayBg, ps.overlayText, ps.overlayRadius, ps.overlayOrb, ps.overlayOutline)) { stop() }
+                if (useLocal) { app.overlay.updateLive("Starting fast local..."); local.begin(token) }
+                else { app.overlay.updateLive("Connecting…"); connect(key!!, token) }
+            } finally {
+                starting = false
+            }
         }
     }
 
@@ -778,8 +786,8 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             decl("launch_app", "Opens an installed app by its name, for example WhatsApp or Chrome.", "appName" to "Name of the app to open", required = listOf("appName")),
                         decl("web_search", "Opens a web search in the default browser. NEVER invent results: read ONLY what visibly loads on the attached screen (call wait_until settled if still loading).", "query" to "Search query to look up", required = listOf("query")),
             decl("check_downloads", "Checks Downloads, Images and Videos on the phone to verify whether a file was actually downloaded recently. Always call this after tapping Download/Save before claiming a download succeeded.", "sinceSeconds" to "Look back this many seconds (default 120)", "query" to "Optional filename word to match"),
-            decl("vani_timer", "Vani's own on-screen timer and stopwatch. Use it for labelled timers, stopwatch, labels and blackout mode.",
-                            "op" to "timer, stopwatch, label, blackout, blackout_off or cancel", "seconds" to "Timer length in seconds", "label" to "Optional name shown above the time", required = listOf("op")),
+            decl("vani_timer", "Vani's own on-screen timer and stopwatch. Use it for labelled timers, adding seconds, stopwatch, labels and blackout mode.",
+                            "op" to "timer, add, stopwatch, label, blackout, blackout_off or cancel", "seconds" to "Timer length or delta seconds to add", "label" to "Optional name shown above the time", required = listOf("op")),
                         decl("read_screen", "Returns a fresh, settled copy of what is on screen. The screen is already attached to every tool result, so call this only when you have just done nothing else and need to re-check."),
             decl("end_session", "Ends the live session when the user says stop or goodbye."),
             decl("window_manage", "Controls split screen, floating freeform windows, swapping/shifting top & bottom apps, replacing an app in its split slot, opening an app in the bottom split, and saving/reopening split app pairs.",
@@ -879,13 +887,42 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             .filter { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull !in HIDDEN_TOOLS })
     }
 
+    @Volatile private var evalTurnWaiter: CompletableDeferred<String>? = null
+    private var liveCallsJob: Job? = null
+
+    internal fun isReady(): Boolean = ready
+    internal fun entriesCount(): Int = entries.size
+    internal fun entriesSince(startIdx: Int): String {
+        val slice = if (startIdx < entries.size) entries.subList(startIdx.coerceAtLeast(0), entries.size) else emptyList()
+        val main = slice.filter { it.kind == "action" || it.kind == "vani" }.map { it.text.trim() }.filter { it.isNotEmpty() }
+        val fallback = if (main.isNotEmpty()) main else slice.filter { it.kind == "info" }.map { it.text.trim() }.filter { it.isNotEmpty() }
+        return fallback.joinToString(" | ").replace(Regex("[\\r\\n]+"), " ").trim()
+    }
+
+    internal suspend fun sendLiveEval(cmd: String): String {
+        liveCallsJob?.cancel()
+        liveCallsJob = null
+        clearPlayback()
+        evalTurnWaiter?.cancel()
+        val waiter = CompletableDeferred<String>()
+        evalTurnWaiter = waiter
+        val startIdx = entries.size
+        sendTyped(cmd)
+        val note = try {
+            waiter.await()
+        } finally {
+            if (evalTurnWaiter === waiter) evalTurnWaiter = null
+        }
+        return entriesSince(startIdx).ifBlank { note }
+    }
+
     private fun process(raw: String) {
         if (!active.value) return
         runCatching {
             val o = Json.parseToJsonElement(raw).jsonObject
             if (o.containsKey("setupComplete")) { retries = 0; onReady(); return@runCatching }
             val calls = (o["toolCall"] as? JsonObject)?.get("functionCalls") as? JsonArray
-            if (calls != null) scope.launch { runCalls(calls) }
+            if (calls != null) liveCallsJob = scope.launch { runCalls(calls) }
             val sc = o["serverContent"] as? JsonObject ?: return@runCatching
             if ((sc["interrupted"] as? JsonPrimitive)?.booleanOrNull == true) clearPlayback()
             ((sc["modelTurn"] as? JsonObject)?.get("parts") as? JsonArray)?.forEach { p ->
@@ -894,7 +931,20 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             }
             ((sc["inputTranscription"] as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull?.let { addSpeech("you", it) }
             ((sc["outputTranscription"] as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull?.let { if (gateOkSoft() && !suppressing()) addSpeech("vani", it) }
-            if ((sc["turnComplete"] as? JsonPrimitive)?.booleanOrNull == true) { suppressUntil = 0L; flushSpeech(); if (lastUserText.isNotBlank()) { recentUserText = lastUserText; recentUserAt = System.currentTimeMillis() }; lastUserText = ""; app.overlay.setLiveMode(OverlayManager.ORB_LISTENING) }
+            if ((sc["turnComplete"] as? JsonPrimitive)?.booleanOrNull == true) {
+                suppressUntil = 0L; flushSpeech()
+                if (lastUserText.isNotBlank()) { recentUserText = lastUserText; recentUserAt = System.currentTimeMillis() }
+                lastUserText = ""
+                app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+                val w = evalTurnWaiter
+                if (w != null && !w.isCompleted) {
+                    val cj = liveCallsJob
+                    scope.launch {
+                        cj?.join()
+                        w.complete("Done")
+                    }
+                }
+            }
         }
     }
 
@@ -2165,6 +2215,8 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         active.value = false
         ready = false; pendingText = null; micOn.value = false
         epoch++
+        liveCallsJob?.cancel(); liveCallsJob = null
+        evalTurnWaiter?.complete(reason ?: "Live session ended"); evalTurnWaiter = null
         runCatching { ws?.close(1000, "bye") }; ws = null
         local.shutdown(); localMode = false; localShot = null
         micJob?.cancel(); micJob = null

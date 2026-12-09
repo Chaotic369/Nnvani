@@ -709,18 +709,26 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
             return runTimer("stopwatch", lbl = lbl)
         }
 
-        // 6. Countdown / Timer with duration (hours / minutes / seconds)
+        // 6. Add delta time or start new Countdown / Timer with duration (hours / minutes / seconds)
         if (Regex("\\b(timer|countdown)\\b").containsMatchIn(norm)) {
-            var totalSec = 0L
-            Regex("(\\d+(?:\\.\\d+)?)\\s*(?:hours?|hrs?|h\\b)").findAll(norm).forEach { totalSec += (it.groupValues[1].toDouble() * 3600).toLong() }
-            Regex("(\\d+(?:\\.\\d+)?)\\s*(?:minutes?|mins?|m\\b)").findAll(norm).forEach { totalSec += (it.groupValues[1].toDouble() * 60).toLong() }
-            Regex("(\\d+(?:\\.\\d+)?)\\s*(?:seconds?|secs?|s\\b)").findAll(norm).forEach { totalSec += it.groupValues[1].toDouble().toLong() }
+            val totalSec = parseDurationSec(norm)
             if (totalSec > 0L) {
+                val isAdd = Regex("\\b(add|extend|increase|plus)\\b").containsMatchIn(norm) ||
+                    Regex("\\bmore\\s+(?:to\\s+(?:the\\s+)?)?(?:timer|countdown)\\b").containsMatchIn(norm)
+                if (isAdd) return runTimer("add", sec = totalSec)
                 val lbl = Regex("\\b(?:called|named|labeled)\\s+(.+)$").find(norm)?.groupValues?.get(1)?.trim().orEmpty()
                 return runTimer("timer", sec = totalSec, lbl = lbl)
             }
         }
         return false
+    }
+
+    private fun parseDurationSec(norm: String): Long {
+        var totalSec = 0L
+        Regex("(\\d+(?:\\.\\d+)?)\\s*(?:hours?|hrs?|h\\b)").findAll(norm).forEach { totalSec += (it.groupValues[1].toDouble() * 3600).toLong() }
+        Regex("(\\d+(?:\\.\\d+)?)\\s*(?:minutes?|mins?|m\\b)").findAll(norm).forEach { totalSec += (it.groupValues[1].toDouble() * 60).toLong() }
+        Regex("(\\d+(?:\\.\\d+)?)\\s*(?:seconds?|secs?|s\\b)").findAll(norm).forEach { totalSec += it.groupValues[1].toDouble().toLong() }
+        return totalSec
     }
 
     private suspend fun tryWindowCommand(norm: String): Boolean {
@@ -1074,6 +1082,28 @@ Tools: switch_mode(mode), vani_settings(action,key,value), window_manage(action,
         turnSeq++
         turnJob?.cancel(); turnJob = null
         stopSpeaking()
+    }
+
+    internal suspend fun submitEval(t0: String): String {
+        val clean = pretty(t0)
+        if (clean.isEmpty()) return "Empty command"
+        if (STOP.matches(clean)) {
+            cancelTurn()
+            live.addEntry("info", "Stopped")
+            app.overlay.setLiveMode(OverlayManager.ORB_LISTENING)
+            return "Stopped"
+        }
+        val mySeq = ++turnSeq
+        turnJob?.cancel()
+        stopSpeaking()
+        val startIdx = live.entriesCount()
+        val job = live.scope.launch {
+            handleVoiceUtterance(clean, mySeq, typed = true)
+        }
+        turnJob = job
+        job.join()
+        if (mySeq != turnSeq || !active) throw CancellationException("Preempted")
+        return live.entriesSince(startIdx).ifBlank { "Done" }
     }
 
     private suspend fun handleVoiceUtterance(rawText: String, mySeq: Int, typed: Boolean = false) {

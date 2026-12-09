@@ -1,4 +1,4 @@
-package com.vani.app.executor
+﻿package com.vani.app.executor
 
 import com.vani.app.data.InputTemplate
 import com.vani.app.data.Step
@@ -14,9 +14,9 @@ class StepFailure(message: String, val acted: Boolean = false) : Exception(messa
 /** Runs steps through a [ScreenDriver]. Cancelling the calling coroutine aborts immediately (Stop button). */
 class StepExecutor(
     private val driver: ScreenDriver,
-    private val pollMs: Long = 100,
+    private val pollMs: Long = 60,
     /** How long the screen must stay unchanged after an action before the next step runs. Skill replays use less. */
-    private val settleStableMs: Long = 250,
+    private val settleStableMs: Long = 180,
     private val aiStepRunner: (suspend (goal: String, screenSnapshot: String) -> Boolean)? = null,
         /** Live mode sets this to false: a tap that left the screen unchanged is reported as a note, not a failure (many pages never change their accessibility tree). */
         private val failOnNoEffect: Boolean = true,
@@ -28,6 +28,8 @@ class StepExecutor(
         private val secretProvider: (suspend () -> String?)? = null,
         /** Skill replays: do not abort on a stale dynamic [Step.expect] when the next step's target is already visible or the last step visibly changed the screen. */
         private val softExpect: Boolean = false,
+        /** Skill replay self-healing: persists upgraded Target metadata whenever a fallback succeeds. */
+        private val onHealed: (suspend (Int, com.vani.app.data.Target) -> Unit)? = null,
 ) {
 
     /** @return null on success, otherwise the failure message. */
@@ -37,21 +39,20 @@ class StepExecutor(
         if (missing.isNotEmpty()) return "Missing inputs: ${missing.joinToString()}"
         var skipNextOnFalse = false
         var errorPolicy = "abort"
-        // Control blocks: match every opener with its closer once before running.
-                val endIfAt = HashMap<Int, Int>(); val elseAt = HashMap<Int, Int>(); val elseOwner = HashMap<Int, Int>()
-                val loopEnd = HashMap<Int, Int>(); val loopStart = HashMap<Int, Int>(); val counters = HashMap<Int, Int>()
-                val openers = ArrayDeque<Int>()
-                steps.forEachIndexed { i, s ->
-                    when (s.type) {
-                        StepType.IF, StepType.LOOP -> openers.addLast(i)
-                        StepType.ELSE -> openers.lastOrNull()?.let { elseAt[it] = i; elseOwner[i] = it }
-                        StepType.END_IF -> openers.removeLastOrNull()?.let { endIfAt[it] = i }
-                        StepType.END_LOOP -> openers.removeLastOrNull()?.let { loopEnd[it] = i; loopStart[i] = it }
-                        else -> {}
-                    }
-                }
-                var idx = 0
-                while (idx < steps.size) {
+        val endIfAt = HashMap<Int, Int>(); val elseAt = HashMap<Int, Int>(); val elseOwner = HashMap<Int, Int>()
+        val loopEnd = HashMap<Int, Int>(); val loopStart = HashMap<Int, Int>(); val counters = HashMap<Int, Int>()
+        val openers = ArrayDeque<Int>()
+        steps.forEachIndexed { i, s ->
+            when (s.type) {
+                StepType.IF, StepType.LOOP -> openers.addLast(i)
+                StepType.ELSE -> openers.lastOrNull()?.let { elseAt[it] = i; elseOwner[i] = it }
+                StepType.END_IF -> openers.removeLastOrNull()?.let { endIfAt[it] = i }
+                StepType.END_LOOP -> openers.removeLastOrNull()?.let { loopEnd[it] = i; loopStart[i] = it }
+                else -> {}
+            }
+        }
+        var idx = 0
+        while (idx < steps.size) {
             currentCoroutineContext().ensureActive()
             val raw = steps[idx]
             if (skipNextOnFalse) {
@@ -60,61 +61,94 @@ class StepExecutor(
                 continue
             }
             when (raw.type) {
-                            StepType.IF -> {
-                                if (conditionHolds(raw.value.orEmpty(), vars)) { idx++ } else { idx = (elseAt[idx] ?: endIfAt[idx] ?: idx) + 1 }
-                                continue
-                            }
-                            StepType.ELSE -> { idx = (endIfAt[elseOwner[idx] ?: idx] ?: idx) + 1; continue }
-                            StepType.END_IF -> { idx++; continue }
-                            StepType.LOOP -> {
-                                val done = counters.getOrDefault(idx, 0)
-                                val times = raw.value?.trim()?.toIntOrNull() ?: 1
-                                if (done >= times) { counters.remove(idx); idx = (loopEnd[idx] ?: idx) + 1 }
-                                else { counters[idx] = done + 1; idx++ }
-                                continue
-                            }
-                            StepType.END_LOOP -> { idx = loopStart[idx] ?: (idx + 1); continue }
-                            StepType.END -> { onEvent(StepEvent.Finished); return null }
-                            StepType.SET_VAR -> {
-                                val kv = raw.value.orEmpty().split("=", limit = 2)
-                                if (kv.size == 2 && kv[0].isNotBlank()) vars[kv[0].trim()] = kv[1].trim()
-                                idx++; continue
-                            }
-                            else -> {}
+                StepType.IF -> {
+                    if (conditionHolds(raw.value.orEmpty(), vars)) { idx++ } else { idx = (elseAt[idx] ?: endIfAt[idx] ?: idx) + 1 }
+                    continue
+                }
+                StepType.ELSE -> { idx = (endIfAt[elseOwner[idx] ?: idx] ?: idx) + 1; continue }
+                StepType.END_IF -> { idx++; continue }
+                StepType.LOOP -> {
+                    val done = counters.getOrDefault(idx, 0)
+                    val times = raw.value?.trim()?.toIntOrNull() ?: 1
+                    if (done >= times) { counters.remove(idx); idx = (loopEnd[idx] ?: idx) + 1 }
+                    else { counters[idx] = done + 1; idx++ }
+                    continue
+                }
+                StepType.END_LOOP -> { idx = loopStart[idx] ?: (idx + 1); continue }
+                StepType.END -> { onEvent(StepEvent.Finished); return null }
+                StepType.SET_VAR -> {
+                    val kv = raw.value.orEmpty().split("=", limit = 2)
+                    if (kv.size == 2 && kv[0].isNotBlank()) vars[kv[0].trim()] = kv[1].trim()
+                    idx++; continue
+                }
+                else -> {}
+            }
+            val step = InputTemplate.apply(raw, vars)
+            val nextStep = steps.getOrNull(idx + 1)?.let { InputTemplate.apply(it, vars) }
+            val nextTarget = nextStep?.target
+            onEvent(StepEvent.Started(idx, step, describeStep(step)))
+            try {
+                val excluded = HashSet<Bounds>()
+                var rolledBack = false
+                var finalNote = ""
+                while (true) {
+                    val preSig = driver.root()?.signature()
+                    val prePkg = driver.currentPackage()
+                    var tappedBounds: Bounds? = null
+                    val note = runStep(
+                        step = step,
+                        vars = vars,
+                        onSetSkipNext = { nextSkip -> skipNextOnFalse = nextSkip },
+                        onSetErrorPolicy = { policy -> errorPolicy = policy },
+                        nextTarget = nextTarget,
+                        excludedBounds = excluded,
+                        stepIdx = idx,
+                        onTappedBounds = { tappedBounds = it },
+                    )
+                    var verifyErr: String? = null
+                    val want = step.pkgAfter
+                    if (!want.isNullOrBlank()) {
+                        var waited = 0L
+                        while (driver.currentPackage() != want && waited < 3000L) { driver.pause(100); waited += 100 }
+                        val now = driver.currentPackage()
+                        if (now != want) verifyErr = "After this step $want should be in front but ${now ?: "another screen"} is."
+                    }
+                    val exp = step.expect
+                    if (verifyErr == null && !exp.isNullOrBlank() && !note.startsWith("Skipped optional popup")) {
+                        var waited = 0L
+                        while (!Expect.holds(driver.root(), exp, driver.screenSize()) && waited < 3000L) {
+                            if (softExpect && nextTarget != null &&
+                                (!nextTarget.viewId.isNullOrBlank() || !nextTarget.text.isNullOrBlank() || !nextTarget.contentDesc.isNullOrBlank()) &&
+                                driver.root()?.let { NodeFinder.find(it, nextTarget, driver.screenSize(), allowPosition = false) } != null
+                            ) break
+                            driver.pause(100); waited += 100
                         }
-                        val step = InputTemplate.apply(raw, vars)
-                        onEvent(StepEvent.Started(idx, step, describeStep(step)))
-                        try {
-                            val note = runStep(
-                                step = step,
-                                vars = vars,
-                                onSetSkipNext = { nextSkip -> skipNextOnFalse = nextSkip },
-                                onSetErrorPolicy = { policy -> errorPolicy = policy },
-                            )
-                            val want = step.pkgAfter
-                            if (!want.isNullOrBlank()) {
-                                var waited = 0L
-                                while (driver.currentPackage() != want && waited < 2500L) { driver.pause(150); waited += 150 }
-                                val now = driver.currentPackage()
-                                if (now != want) throw StepFailure("After this step $want should be in front but ${now ?: "another screen"} is. It did not end where it did when it was learned.", acted = true)
+                        if (!Expect.holds(driver.root(), exp, driver.screenSize())) {
+                            val nextReady = softExpect && nextTarget != null &&
+                                (!nextTarget.viewId.isNullOrBlank() || !nextTarget.text.isNullOrBlank() || !nextTarget.contentDesc.isNullOrBlank()) &&
+                                driver.root()?.let { NodeFinder.find(it, nextTarget, driver.screenSize(), allowPosition = false) } != null
+                            val lastStepOk = softExpect && nextStep == null && !note.contains("NOT confirmed")
+                            if (!nextReady && !lastStepOk) {
+                                verifyErr = "After this step \"$exp\" should be on screen but it is not."
                             }
-                            val exp = step.expect
-                            if (!exp.isNullOrBlank()) {
-                                // What this step made appear when it was learned. Not seeing it means the app did not react the same way: stop here, do not carry on blind.
-                                var waited = 0L
-                                while (!Expect.holds(driver.root(), exp, driver.screenSize()) && waited < 2500L) { driver.pause(150); waited += 150 }
-                                if (!Expect.holds(driver.root(), exp, driver.screenSize())) {
-                                    val nextStep = steps.getOrNull(idx + 1)?.let { InputTemplate.apply(it, vars) }
-                                    val nextTarget = nextStep?.target
-                                    val nextReady = softExpect && nextTarget != null &&
-                                        (!nextTarget.viewId.isNullOrBlank() || !nextTarget.text.isNullOrBlank() || !nextTarget.contentDesc.isNullOrBlank()) &&
-                                        driver.root()?.let { NodeFinder.find(it, nextTarget, driver.screenSize(), allowPosition = false) } != null
-                                    val lastStepOk = softExpect && nextStep == null && !note.contains("NOT confirmed")
-                                    if (!nextReady && !lastStepOk)
-                                        throw StepFailure("After this step \"$exp\" should be on screen but it is not. The app did not react the way it did when this was learned.", acted = true)
-                                }
-                            }
-                            onEvent(StepEvent.Done(idx, note))
+                        }
+                    }
+                    // Misstap rollback (Local/skill replay): if a TAP opened the wrong screen/app, press Back, blacklist those bounds, and retry once.
+                    val screenMoved = driver.root()?.signature() != preSig || driver.currentPackage() != prePkg
+                    if (verifyErr != null && softExpect && !strict && !rolledBack && step.type == StepType.TAP && tappedBounds != null && screenMoved) {
+                        rolledBack = true
+                        excluded += tappedBounds!!
+                        if (driver.back()) {
+                            waitFor(1200) { driver.root()?.signature() == preSig || driver.currentPackage() == prePkg }
+                            driver.pause(180)
+                            continue
+                        }
+                    }
+                    if (verifyErr != null) throw StepFailure(verifyErr, acted = true)
+                    finalNote = note
+                    break
+                }
+                onEvent(StepEvent.Done(idx, finalNote))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: StepFailure) {
@@ -154,23 +188,27 @@ class StepExecutor(
             vars: MutableMap<String, String> = mutableMapOf(),
             onSetSkipNext: (Boolean) -> Unit = {},
             onSetErrorPolicy: (String) -> Unit = {},
+            nextTarget: com.vani.app.data.Target? = null,
+            excludedBounds: Set<Bounds> = emptySet(),
+            stepIdx: Int = -1,
+            onTappedBounds: ((Bounds) -> Unit)? = null,
         ): String {
             var last = "unknown error"
-                        var acted = false
+            var acted = false
             repeat(step.retries.coerceAtLeast(0) + 1) { attempt ->
                 currentCoroutineContext().ensureActive()
-                try { return attemptStep(step, vars, onSetSkipNext, onSetErrorPolicy) } catch (e: StepFailure) { last = e.message ?: last; acted = e.acted }
-                                if (acted) throw StepFailure(last, true)   // the tap/swipe/back already happened: repeating it would double-tap or go back twice
-                if (attempt < step.retries) driver.settle(400)
+                try {
+                    return attemptStep(step, vars, onSetSkipNext, onSetErrorPolicy, nextTarget, excludedBounds, stepIdx, onTappedBounds)
+                } catch (e: StepFailure) { last = e.message ?: last; acted = e.acted }
+                if (acted) throw StepFailure(last, true)
+                if (attempt < step.retries) driver.settle(300)
             }
-            // Self-healing attempt: if targeting a missing node, search by label across all screen text
             val t = step.target
             val label = t?.text?.takeIf { it.isNotBlank() } ?: t?.contentDesc?.takeIf { it.isNotBlank() }
-            // Strict (Live) mode never takes this substring fallback: locate() already searched exact, partial and OCR matches, and this would just pick the first hit.
             if (label != null && !strict && !last.startsWith("AMBIGUOUS")) {
                 val root = driver.root()
                 val match = root?.walk()?.firstOrNull { n ->
-                    n.visible && n.bounds.area > 0 && ((n.text?.contains(label, true) == true) || (n.contentDesc?.contains(label, true) == true))
+                    n.visible && n.bounds.area > 0 && ((n.text?.contains(label, true) == true) || (n.contentDesc?.contains(label, true) == true) || (n.hint?.contains(label, true) == true))
                 }
                 if (match != null) {
                     val ok = when (step.type) {
@@ -184,60 +222,120 @@ class StepExecutor(
             throw StepFailure(last)
         }
 
-        private fun hasVisibleLoader(root: UiNode?): Boolean {
+        private fun isBrowserPackage(pkg: String?): Boolean {
+            val p = (pkg ?: "").lowercase()
+            return p.contains("chrome") || p.contains("browser") || p.contains("firefox") || p.contains("brave") || p.contains("edge") || p.contains("opera") || p.contains("webview")
+        }
+
+        private fun extractHost(url: String): String? {
+            val h = url.trim().substringAfter("://", url.trim()).substringBefore('/').substringBefore('?').substringBefore(':').lowercase().removePrefix("www.")
+            return h.takeIf { it.contains('.') && it.length >= 4 }
+        }
+
+        private fun hasVisibleLoader(root: UiNode?, pkg: String? = null): Boolean {
             if (root == null) return false
+            val inBrowser = isBrowserPackage(pkg)
             return root.walk().any { n ->
                 if (!n.visible || n.bounds.area <= 0) return false
                 val cls = n.className?.substringAfterLast('.') ?: ""
                 if (cls.contains("Seek", true) || cls.contains("Slider", true)) return false
                 if (cls.contains("ProgressBar", true)) return true
+                if (inBrowser) {
+                    val d = normLabel(n.contentDesc)
+                    if (d == "stop" || d == "stop loading") return true
+                }
                 if (!n.editable && !n.clickable) {
-                    val l = (n.text ?: n.contentDesc ?: "").trim().lowercase()
+                    val l = normLabel(n.text ?: n.contentDesc)
                     if (l == "loading" || l == "loading..." || l == "please wait" || l == "please wait..." || l == "searching..." || l == "fetching...") return true
                 }
                 false
             }
         }
 
-        private suspend fun settleWait(maxMs: Long = 900) {
-                    if (driver.turbo && maxMs <= 900) return   // turbo steps: act on the next step at once (explicit Wait-until timeouts still apply)
-                    var curRoot = driver.root()
-                    var prev = curRoot?.signature()
-                    var prevEv = driver.lastUiEventMs()
-                    var sawLoader = hasVisibleLoader(curRoot)
-                    var stable = 0L
-                    var elapsed = 0L
-                    while (elapsed < (if (sawLoader) maxOf(maxMs, 3500L) else maxMs)) {
-                        currentCoroutineContext().ensureActive()
-                        driver.pause(pollMs)
-                        elapsed += pollMs
-                        curRoot = driver.root()
-                        val loading = hasVisibleLoader(curRoot)
-                        if (loading) sawLoader = true
-                        val cur = curRoot?.signature()
-                        val curEv = driver.lastUiEventMs()
-                        if (!loading && cur == prev && curEv == prevEv) {
-                            stable += pollMs
-                            if (stable >= settleStableMs) return
-                        } else {
-                            stable = 0L
-                            prev = cur
-                            prevEv = curEv
-                        }
+        /**
+         * Patient on slow web pages, instant on fast screens:
+         * waits for active loaders/URL host, auto-clears late language popups, and exits early the
+         * moment [nextTarget] is visible, enabled, and stable.
+         */
+        private suspend fun waitForPageReady(
+            maxMs: Long = 1200,
+            nextTarget: com.vani.app.data.Target? = null,
+            expectHost: String? = null,
+        ) {
+            val curPkgInit = driver.currentPackage()
+            val curRootInit = driver.root()
+            val initialLoader = hasVisibleLoader(curRootInit, curPkgInit)
+            if (driver.turbo && maxMs <= 1200 && expectHost == null && !initialLoader) return
+            val hasNextSemantic = nextTarget != null &&
+                (!nextTarget.viewId.isNullOrBlank() || !nextTarget.text.isNullOrBlank() || !nextTarget.contentDesc.isNullOrBlank())
+            var curRoot = curRootInit
+            var prev = curRoot?.signature()
+            var prevEv = driver.lastUiEventMs()
+            var sawLoader = initialLoader
+            var stable = 0L
+            var elapsed = 0L
+            var lastPopupSweep = 0L
+            val size = driver.screenSize()
+            while (true) {
+                val cap = if (sawLoader || expectHost != null) maxOf(maxMs, 6500L).coerceAtMost(12_000L) else maxMs
+                if (elapsed >= cap) return
+                currentCoroutineContext().ensureActive()
+                driver.pause(pollMs)
+                elapsed += pollMs
+                val pkg = driver.currentPackage()
+                curRoot = driver.root()
+                val loading = hasVisibleLoader(curRoot, pkg)
+                if (loading) sawLoader = true
+                val hostOk = expectHost == null || elapsed >= 2500L || browserUrl(curRoot)?.contains(expectHost, true) == true
+                if (isBrowserPackage(pkg) && elapsed - lastPopupSweep >= 450L) {
+                    lastPopupSweep = elapsed
+                    if (tryDismissLanguagePopup()) {
+                        stable = 0L
+                        prev = driver.root()?.signature()
+                        prevEv = driver.lastUiEventMs()
+                        continue
                     }
                 }
+                // Early exit: desired next element is already on screen, enabled, and page is not loading.
+                if (!loading && hostOk && hasNextSemantic && curRoot != null) {
+                    val readyNode = NodeFinder.find(curRoot, nextTarget!!, size, allowPosition = false)?.node
+                    if (readyNode != null && readyNode.enabled && readyNode.visible) {
+                        stable += pollMs
+                        if (stable >= 120L) return
+                        continue
+                    }
+                }
+                val cur = curRoot?.signature()
+                val curEv = driver.lastUiEventMs()
+                if (!loading && hostOk && cur == prev && curEv == prevEv) {
+                    stable += pollMs
+                    if (stable >= settleStableMs) return
+                } else {
+                    stable = 0L
+                    prev = cur
+                    prevEv = curEv
+                }
+            }
+        }
+
+        private suspend fun settleWait(maxMs: Long = 900, nextTarget: com.vani.app.data.Target? = null) =
+            waitForPageReady(maxMs = maxMs, nextTarget = nextTarget, expectHost = null)
 
         private suspend fun attemptStep(
             step: Step,
             vars: MutableMap<String, String>,
             onSetSkipNext: (Boolean) -> Unit,
             onSetErrorPolicy: (String) -> Unit,
+            nextTarget: com.vani.app.data.Target? = null,
+            excludedBounds: Set<Bounds> = emptySet(),
+            stepIdx: Int = -1,
+            onTappedBounds: ((Bounds) -> Unit)? = null,
         ): String = when (step.type) {
             StepType.LAUNCH -> {
                 val pkg = step.value ?: throw StepFailure("No package given")
                 if (pkg.startsWith("shortcut:")) {
                     if (!driver.launch(pkg)) throw StepFailure("Could not open this app shortcut. Add the shortcut again.")
-                    settleWait()
+                    waitForPageReady(2500L, nextTarget)
                     "Opened shortcut"
                 } else {
                     if (!driver.launch(pkg)) throw StepFailure("Could not launch $pkg (not installed or has no launcher activity)")
@@ -245,110 +343,51 @@ class StepExecutor(
                     val up = waitFor(first) { driver.currentPackage() == pkg } != null ||
                         (driver.launchAlt(pkg) && waitFor(maxOf(step.timeoutMs - first, 3000L)) { driver.currentPackage() == pkg } != null)
                     if (!up) throw StepFailure("$pkg did not come to the foreground (tried two ways). Tell the user it did not open; do not claim success.")
-                    if (step.mode != "nosettle") settleWait()   // nosettle: plain "open X" needs no wait for the UI to go still
+                    if (step.mode != "nosettle") waitForPageReady(maxOf(step.timeoutMs, 3000L).coerceAtMost(8000L), nextTarget)
                     "Opened $pkg"
                 }
             }
-            StepType.TAP, StepType.LONG_PRESS, StepType.HOLD -> {
-                                        var m = locate(step)
-                                        // If a non-input target is hidden behind an open soft keyboard, dismiss the keyboard first and re-locate so the tap never hits a key.
-                                        val kbTop = driver.keyboardTop()
-                                        val (_, sh) = driver.screenSize()
-                                        val named = !step.target?.text.isNullOrBlank() || !step.target?.contentDesc.isNullOrBlank() || !step.target?.viewId.isNullOrBlank()
-                                        if (named && kbTop < sh && m.y >= kbTop && m.node?.editable != true) {
-                                            if (driver.back()) {
-                                                driver.settle(350)
-                                                m = runCatching { locate(step) }.getOrDefault(m)
-                                            }
-                                        }
-                                        onResolved?.invoke(step, m)
-                                        val before = driver.root()?.signature()
-                                        val pkgBefore = driver.currentPackage()
-                                        val kbBefore = driver.keyboardTop()
-                            val isDouble = step.type == StepType.TAP && step.mode.equals("double", true)
-                            var usedNodeClick = false
-                            val ok = when {
-                                isDouble -> driver.doubleTapAt(m.x, m.y)
-                                step.type == StepType.TAP -> {
-                                    val (w, h) = driver.screenSize()
-                                    val node = m.node?.takeIf { it.bounds.r > it.bounds.l }
-                                    val onScreen = m.x in 1 until w && m.y in 1 until h
-                                    if (onScreen) {
-                                        if (driver.tapAt(m.x, m.y)) true
-                                        else { usedNodeClick = true; node?.click() ?: false }
-                                    } else { usedNodeClick = true; node?.click() ?: false }
-                                }
-                                step.type == StepType.LONG_PRESS -> {
-                                    val (w, h) = driver.screenSize()
-                                    val onScreen = m.x in 1 until w && m.y in 1 until h
-                                    if (onScreen) driver.longPressAt(m.x, m.y) || (m.node?.longClick() ?: false)
-                                    else (m.node?.longClick() ?: false) || driver.longPressAt(m.x, m.y)
-                                }
-                                step.type == StepType.HOLD -> driver.holdAt(m.x, m.y, step.holdMs.coerceIn(200, 10_000)) || (m.node?.longClick() ?: false)
-                                else -> false
-                            }
-                            if (!ok) throw StepFailure("The system rejected the ${step.type.label.lowercase()} at (${m.x}, ${m.y})")
-                            val checkLimit = minOf(step.timeoutMs, 1500)
-                            val isWebUi = ScreenIndex.hasWebView || (pkgBefore ?: "").lowercase().let {
-                                it.contains("chrome") || it.contains("browser") || it.contains("firefox") || it.contains("brave") || it.contains("edge") || it.contains("opera") || it.contains("webview")
-                            }
-                            val canEscalateTap = !isWebUi && !isDouble && step.type == StepType.TAP && !usedNodeClick && m.node != null && (m.how != "position" || m.node.clickable)
-                            val canEscalateHold = !isWebUi && (step.type == StepType.LONG_PRESS || step.type == StepType.HOLD) && m.node != null && (m.how != "position" || m.node.longClickable)
-                            var changed = waitFor(if (canEscalateTap || canEscalateHold) minOf(checkLimit, 850) else checkLimit) {
-                                driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore
-                            }
-                            if (changed == null && isWebUi) {
-                                // On browsers/WebViews, wait longer for the real touch to render instead of firing a second ACTION_CLICK/LONG_CLICK on a parent link.
-                                changed = waitFor(minOf(checkLimit, 900)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
-                            }
-                            // Escalation ladder: on native apps, if a coordinate tap/hold had no effect and the target node itself is clickable/long-clickable, try accessibility action once.
-                            if (changed == null && canEscalateTap) {
-                                if (m.node!!.click()) {
-                                    changed = waitFor(minOf(checkLimit, 900)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
-                                }
-                            } else if (changed == null && canEscalateHold) {
-                                if (m.node!!.longClick()) {
-                                    changed = waitFor(minOf(checkLimit, 900)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
-                                }
-                            }
-                            if (changed == null && failOnNoEffect) throw StepFailure("${step.type.label} on ${step.target?.describe()} had no visible effect", acted = true)
-                            if (changed != null) settleWait()
-                            val lbl = if (isDouble) "Double-tap" else step.type.label
-                            "$lbl on ${Guards.labelOf(m.node)} via ${m.how}" + if (changed == null) " (screen did not visibly change - NOT confirmed: do not tell the user it worked; check the attached screen or try another element/tap_coordinates)" else ""
-                        }
-        StepType.IF, StepType.ELSE, StepType.END_IF, StepType.LOOP, StepType.END_LOOP, StepType.END, StepType.SET_VAR -> "Control step"
-                StepType.SUBMIT -> {
-            val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage(); val kbBefore = driver.keyboardTop()
-            if (!driver.submit()) throw StepFailure("Could not press Enter/Search (no focused field or search button found)")
-            var changed = waitFor(minOf(step.timeoutMs, 1000)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
-            if (changed == null && driver.submitFallback()) {
-                changed = waitFor(minOf(step.timeoutMs, 1200)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
+            StepType.TAP, StepType.LONG_PRESS, StepType.HOLD -> tapOrHoldStep(step, nextTarget = nextTarget, excludedBounds = excludedBounds, stepIdx = stepIdx, onTappedBounds = onTappedBounds)
+            StepType.IF, StepType.ELSE, StepType.END_IF, StepType.LOOP, StepType.END_LOOP, StepType.END, StepType.SET_VAR -> "Control step"
+            StepType.SUBMIT -> {
+                val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage(); val kbBefore = driver.keyboardTop()
+                if (!driver.submit()) throw StepFailure("Could not press Enter/Search (no focused field or search button found)")
+                var changed = waitFor(minOf(step.timeoutMs, 1000)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
+                if (changed == null && driver.submitFallback()) {
+                    changed = waitFor(minOf(step.timeoutMs, 1200)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
+                }
+                if (changed == null) throw StepFailure("Enter/Search had no visible effect", acted = true)
+                waitForPageReady(3500L, nextTarget)
+                "Pressed Enter/Search"
             }
-            if (changed == null) throw StepFailure("Enter/Search had no visible effect", acted = true)
-            settleWait(2200)
-            "Pressed Enter/Search"
-        }
-        StepType.OPEN_URL -> {
-            val url = step.value?.takeIf { it.isNotBlank() } ?: throw StepFailure("Open URL needs an address")
-            val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage(); val evBefore = driver.lastUiEventMs()
-            val wanted = step.appPkg?.takeIf { it.isNotBlank() }
-            if (!driver.openUrl(url, wanted)) throw StepFailure(if (wanted != null) "$wanted could not open $url directly. Open that app with launch_app and search inside it; do not use another app." else "No app could open $url")
-            val changed = waitFor(minOf(step.timeoutMs, 3000)) {
-                driver.currentPackage() != pkgBefore || driver.root()?.signature() != before || (evBefore > 0L && driver.lastUiEventMs() != evBefore)
+            StepType.OPEN_URL -> {
+                val url = step.value?.takeIf { it.isNotBlank() } ?: throw StepFailure("Open URL needs an address")
+                val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage(); val evBefore = driver.lastUiEventMs()
+                val wanted = step.appPkg?.takeIf { it.isNotBlank() }
+                val expectHost = extractHost(url)
+                if (!driver.openUrl(url, wanted)) throw StepFailure(if (wanted != null) "$wanted could not open $url directly. Open that app with launch_app and search inside it; do not use another app." else "No app could open $url")
+                val changed = waitFor(minOf(step.timeoutMs, 3500)) {
+                    driver.currentPackage() != pkgBefore || driver.root()?.signature() != before || (evBefore > 0L && driver.lastUiEventMs() != evBefore)
+                }
+                if (wanted != null && waitFor(3000L) { driver.currentPackage() == wanted } == null)
+                    throw StepFailure("The link did not open in $wanted. Do not claim success.", acted = true)
+                val curPkg = driver.currentPackage()
+                val inBrowser = isBrowserPackage(curPkg)
+                if (step.mode != "nosettle") {
+                    waitForPageReady(maxOf(step.timeoutMs, 6500L).coerceAtMost(10_000L), nextTarget, expectHost = if (inBrowser) expectHost else null)
+                }
+                if (inBrowser) {
+                    var dismissed = 0
+                    while (dismissed < 2 && tryDismissLanguagePopup()) dismissed++
+                }
+                if (changed == null && !inBrowser && failOnNoEffect) throw StepFailure("Opening $url had no visible effect", acted = true)
+                when {
+                    changed != null -> "Opened $url"
+                    inBrowser -> "Opened $url in browser (still loading; do NOT call open_url or web_search again)"
+                    else -> "Opened $url (screen did not visibly change - NOT confirmed: do not tell the user it opened; check the attached screen)"
+                }
             }
-            if (wanted != null && waitFor(3000L) { driver.currentPackage() == wanted } == null)
-                throw StepFailure("The link did not open in $wanted. Do not claim success.", acted = true)
-            if (changed != null && step.mode != "nosettle") settleWait(2200)
-            val curPkg = (driver.currentPackage() ?: "").lowercase()
-            val inBrowser = curPkg.contains("chrome") || curPkg.contains("browser") || curPkg.contains("firefox") || curPkg.contains("brave") || curPkg.contains("edge") || curPkg.contains("opera")
-            if (changed == null && !inBrowser && failOnNoEffect) throw StepFailure("Opening $url had no visible effect", acted = true)
-            when {
-                changed != null -> "Opened $url"
-                inBrowser -> "Opened $url in browser (still loading; do NOT call open_url or web_search again — wait_until settled and inspect the attached screen)"
-                else -> "Opened $url (screen did not visibly change - NOT confirmed: do not tell the user it opened; check the attached screen)"
-            }
-        }
-        StepType.WEB_SEARCH -> {
+            StepType.WEB_SEARCH -> {
             val q = step.value?.takeIf { it.isNotBlank() } ?: throw StepFailure("Web search needs a query")
             val before = driver.root()?.signature(); val pkgBefore = driver.currentPackage(); val evBefore = driver.lastUiEventMs()
             if (!driver.webSearch(q, step.appPkg)) throw StepFailure("No browser could run the search")
@@ -399,6 +438,9 @@ class StepExecutor(
                                     } else root.walk().firstOrNull { it.editable && it.focused && !it.password }
                                         ?: root.walk().firstOrNull { it.editable && !it.password && it.visible }
                                 }
+                                if (n == null && polls % 8 == 6) {
+                                    tryDismissLanguagePopup()
+                                }
                                 val targetNode = n ?: return@waitFor null
                                 if (targetNode.password) throw StepFailure("Refusing to set text in a password field")
                                 if (!targetNode.focused && !tappedFocus && targetNode.bounds.area > 0) {
@@ -440,7 +482,15 @@ class StepExecutor(
                                 null
                             } ?: throw StepFailure(ambiguousFields ?: if (hasExplicitTarget && !activatedWrapper) "Could not find editable field ${step.target?.describe()}" else "Text was not accepted by the field")
                             used?.let { onResolved?.invoke(step, Match(it, it.bounds.cx, it.bounds.cy, "text field")) }
-                            "Text set (${value.length} chars) in field ${Guards.fieldLabel(used)}, read back from the field"
+                            val sugHint = if (value.trim().length >= 2) {
+                                val q = value.trim()
+                                val sug = driver.root()?.walk()?.firstOrNull { n ->
+                                    n.visible && !n.editable && n.bounds.area > 0 &&
+                                        (n.text?.trim()?.let { t -> t.length in (q.length + 2)..48 && t.contains(q, true) } == true)
+                                }?.text?.trim()
+                                if (sug != null) " [DROPDOWN OPEN: tap suggestion '$sug' BEFORE pressing Back or Search]" else ""
+                            } else ""
+                            "Text set (${value.length} chars) in field ${Guards.fieldLabel(used)}, read back from the field$sugHint"
                         }
         StepType.ENTER_PIN -> enterPinStep(step)
         StepType.SCROLL -> scrollStep(step)
@@ -845,13 +895,284 @@ class StepExecutor(
         }
     }
 
-    private suspend fun locate(step: Step): Match {
+    private var lastPopupDismissedAtMs: Long = 0L
+
+    private val optionalPopupLabels = setOf(
+        "english", "ok", "okay", "close", "dismiss", "\u00D7", "\u2715", "x", "skip",
+        "not now", "later", "no thanks", "accept", "agree", "allow", "got it", "continue"
+    )
+
+    private val langDialogCues = listOf(
+        "language", "\u0939\u093F\u0902\u0926\u0940", "\u0939\u093F\u0928\u094D\u0926\u0940", "\u092D\u093E\u0937\u093E",
+        "safevalue", "confirmation", "select language", "choose language", "preferred language"
+    )
+
+    private fun normLabel(s: String?): String =
+        s?.replace('\u00A0', ' ')?.replace(Regex("\\s+"), " ")?.trim()?.lowercase().orEmpty()
+
+    private fun isOptionalPopupStep(step: Step): Boolean {
+        if (step.type != StepType.TAP) return false
+        val lbl = normLabel(step.target?.text ?: step.target?.contentDesc)
+        if (lbl.isEmpty()) return false
+        return lbl in optionalPopupLabels || lbl.contains("safevalue") || lbl.startsWith("confirmation")
+    }
+
+    private fun findLanguageOrModalButton(root: UiNode, size: Pair<Int, Int>): UiNode? {
+        val (w, h) = size
+        val all = root.walk().withIndex().toList()
+        fun visibleOnScreen(n: UiNode) = n.visible && n.enabled && !n.editable &&
+            n.bounds.area > 0 && n.bounds.r > 0 && n.bounds.l < w && n.bounds.b > 0 && n.bounds.t < h
+
+        val hasCue = all.any { (_, n) ->
+            if (!n.visible) return@any false
+            val combined = normLabel(n.text) + " " + normLabel(n.contentDesc)
+            langDialogCues.any { cue -> combined.contains(cue) }
+        }
+        if (!hasCue) return null
+
+        val engCands = all.filter { (_, n) ->
+            if (!visibleOnScreen(n)) return@filter false
+            val t = normLabel(n.text); val d = normLabel(n.contentDesc)
+            t == "english" || d == "english" || t.startsWith("english ") || d.startsWith("english ")
+        }
+        if (engCands.isNotEmpty()) {
+            return engCands.minWithOrNull(compareBy(
+                { if (it.value.clickable) 0 else if (it.value.hasClickableAncestor) 1 else 2 },
+                { it.value.bounds.area },
+                { -it.index }
+            ))?.value
+        }
+
+        val okCands = all.filter { (_, n) ->
+            if (!visibleOnScreen(n)) return@filter false
+            val t = normLabel(n.text); val d = normLabel(n.contentDesc)
+            t in setOf("ok", "okay", "\u00D7", "\u2715", "close", "dismiss") || d in setOf("ok", "close", "dismiss")
+        }
+        return okCands.minWithOrNull(compareBy(
+            { if (it.value.clickable) 0 else if (it.value.hasClickableAncestor) 1 else 2 },
+            { it.value.bounds.area },
+            { -it.index }
+        ))?.value
+    }
+
+    private suspend fun tryDismissLanguagePopup(): Boolean {
+        val root = driver.root() ?: return false
+        val size = driver.screenSize()
+        val btn = findLanguageOrModalButton(root, size) ?: return false
+        val before = root.signature()
+        val c = btn.bounds.clip(size.first, size.second)
+        val tapped = driver.tapAt(c.cx, c.cy) || btn.click()
+        if (!tapped) return false
+        var changed = waitFor(500) { driver.root()?.signature() != before }
+        if (changed == null && btn.hasClickableAncestor) {
+            if (btn.click()) changed = waitFor(500) { driver.root()?.signature() != before }
+        }
+        if (changed != null) {
+            lastPopupDismissedAtMs = System.currentTimeMillis()
+            driver.pause(150)
+            return true
+        }
+        return false
+    }
+
+    private suspend fun locateOptionalPopup(step: Step): Match? {
+        val t = step.target ?: return null
+        val waitMs = maxOf(step.timeoutMs, 3500L).coerceAtMost(6000L)
+        val lbl = normLabel(t.text ?: t.contentDesc)
+        val corruptedModalText = lbl.contains("safevalue") || lbl.startsWith("confirmation")
+        return waitFor(waitMs) {
+            val root = driver.root() ?: return@waitFor null
+            val size = driver.screenSize()
+            if (corruptedModalText) {
+                findLanguageOrModalButton(root, size)?.let { b ->
+                    val c = b.bounds.clip(size.first, size.second)
+                    return@waitFor Match(b, c.cx, c.cy, "popup button")
+                }
+            }
+            NodeFinder.find(root, t, size, allowPosition = false)?.let { return@waitFor it }
+            if (lbl == "english" || lbl == "ok") {
+                findLanguageOrModalButton(root, size)?.let { b ->
+                    val c = b.bounds.clip(size.first, size.second)
+                    return@waitFor Match(b, c.cx, c.cy, "popup button")
+                }
+            }
+            null
+        }
+    }
+
+    private suspend fun maybeHealTarget(stepIdx: Int, step: Step, m: Match) {
+        if (!softExpect || stepIdx < 0 || onHealed == null) return
+        val n = m.node ?: return
+        val orig = step.target ?: return
+        val (w, h) = driver.screenSize()
+        val c = n.bounds.clip(w, h)
+        val newRx = c.cx.toFloat() / w
+        val newRy = c.cy.toFloat() / h
+        val shifted = orig.relX != null && orig.relY != null &&
+            (kotlin.math.abs(orig.relX - newRx) > 0.10f || kotlin.math.abs(orig.relY - newRy) > 0.10f)
+        if (m.how in setOf("fuzzy", "hint", "scroll-discovery", "popup button") || shifted) {
+            val healed = orig.copy(
+                viewId = n.clickableAncestorViewId ?: orig.viewId,
+                text = n.text?.trim()?.takeIf { it.isNotEmpty() && it.length <= 60 } ?: orig.text,
+                contentDesc = n.contentDesc?.trim()?.takeIf { it.isNotEmpty() && it.length <= 60 } ?: orig.contentDesc,
+                relX = newRx,
+                relY = newRy,
+            )
+            onHealed.invoke(stepIdx, healed)
+        }
+    }
+
+    private suspend fun tapOrHoldStep(
+        step: Step,
+        retriedAfterPopup: Boolean = false,
+        nextTarget: com.vani.app.data.Target? = null,
+        excludedBounds: Set<Bounds> = emptySet(),
+        stepIdx: Int = -1,
+        onTappedBounds: ((Bounds) -> Unit)? = null,
+    ): String {
+        if (softExpect && isOptionalPopupStep(step)) {
+            if (System.currentTimeMillis() - lastPopupDismissedAtMs < 5000L) {
+                return "Skipped optional popup (already handled)"
+            }
+            val opt = locateOptionalPopup(step) ?: return "Skipped optional popup (not shown)"
+            onResolved?.invoke(step, opt)
+            val before = driver.root()?.signature()
+            val pkgBefore = driver.currentPackage()
+            val acted = driver.tapAt(opt.x, opt.y) || (opt.node?.click() ?: false)
+            if (!acted) return "Skipped optional popup (not clickable)"
+            var changed = waitFor(650) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
+            if (changed == null && opt.node?.hasClickableAncestor == true) {
+                if (opt.node.click()) {
+                    changed = waitFor(650) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore }
+                }
+            }
+            if (changed != null) {
+                lastPopupDismissedAtMs = System.currentTimeMillis()
+                waitForPageReady(1200L, nextTarget)
+            }
+            return "Handled popup: ${Guards.labelOf(opt.node)}"
+        }
+
+        var m = locate(step, excludedBounds = excludedBounds, allowAutoScroll = !strict)
+        val kbTop = driver.keyboardTop()
+        val (sw, sh) = driver.screenSize()
+        val named = !step.target?.text.isNullOrBlank() || !step.target?.contentDesc.isNullOrBlank() || !step.target?.viewId.isNullOrBlank()
+        if (named && kbTop < sh && m.y >= kbTop && m.node?.editable != true) {
+            if (driver.back()) {
+                driver.settle(300)
+                m = runCatching { locate(step, excludedBounds = excludedBounds, allowAutoScroll = false) }.getOrDefault(m)
+            }
+        }
+        onResolved?.invoke(step, m)
+        m.node?.bounds?.clip(sw, sh)?.let { onTappedBounds?.invoke(it) }
+            ?: onTappedBounds?.invoke(Bounds(m.x - 4, m.y - 4, m.x + 4, m.y + 4))
+
+        val before = driver.root()?.signature()
+        val pkgBefore = driver.currentPackage()
+        val kbBefore = driver.keyboardTop()
+        val isDouble = step.type == StepType.TAP && step.mode.equals("double", true)
+        var usedNodeClick = false
+        val ok = when {
+            isDouble -> driver.doubleTapAt(m.x, m.y)
+            step.type == StepType.TAP -> {
+                val node = m.node?.takeIf { it.bounds.r > it.bounds.l }
+                val onScreen = m.x in 1 until sw && m.y in 1 until sh
+                if (onScreen) {
+                    if (driver.tapAt(m.x, m.y)) true
+                    else { usedNodeClick = true; node?.click() ?: false }
+                } else { usedNodeClick = true; node?.click() ?: false }
+            }
+            step.type == StepType.LONG_PRESS -> {
+                val onScreen = m.x in 1 until sw && m.y in 1 until sh
+                if (onScreen) driver.longPressAt(m.x, m.y) || (m.node?.longClick() ?: false)
+                else (m.node?.longClick() ?: false) || driver.longPressAt(m.x, m.y)
+            }
+            step.type == StepType.HOLD -> driver.holdAt(m.x, m.y, step.holdMs.coerceIn(200, 10_000)) || (m.node?.longClick() ?: false)
+            else -> false
+        }
+        if (!ok) throw StepFailure("The system rejected the ${step.type.label.lowercase()} at (${m.x}, ${m.y})")
+        val checkLimit = minOf(step.timeoutMs, 1100)
+        val isWebUi = ScreenIndex.hasWebView || isBrowserPackage(pkgBefore)
+        val canEscalateTap = !isDouble && step.type == StepType.TAP && !usedNodeClick && m.node != null &&
+            if (isWebUi) m.node.hasClickableAncestor else (m.how != "position" || m.node.hasClickableAncestor)
+        val canEscalateHold = !isWebUi && (step.type == StepType.LONG_PRESS || step.type == StepType.HOLD) && m.node != null && (m.how != "position" || m.node.longClickable)
+        var changed = waitFor(if (canEscalateTap || canEscalateHold) minOf(checkLimit, 650) else checkLimit) {
+            driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore
+        }
+        // Tier 1 escalation: clickableAncestor ACTION_CLICK
+        if (changed == null && canEscalateTap) {
+            if (m.node!!.click()) {
+                changed = waitFor(minOf(checkLimit, 550)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
+            }
+        } else if (changed == null && canEscalateHold) {
+            if (m.node!!.longClick()) {
+                changed = waitFor(minOf(checkLimit, 550)) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
+            }
+        }
+        // Tier 2 escalation: inner-offset tap on wide web elements (handles icon/border swallowing center clicks)
+        if (changed == null && isWebUi && step.type == StepType.TAP && !isDouble && m.node != null) {
+            val cb = m.node.bounds.clip(sw, sh)
+            if (cb.r - cb.l >= 80 && cb.b - cb.t >= 28) {
+                val altX = (cb.l + (cb.r - cb.l) * 0.25f).toInt().coerceIn(cb.l + 4, cb.r - 4)
+                if (driver.tapAt(altX, cb.cy)) {
+                    changed = waitFor(500) { driver.root()?.signature() != before || driver.currentPackage() != pkgBefore || driver.keyboardTop() != kbBefore }
+                }
+            }
+        }
+        // Tier 3 escalation: clear blocking language/confirmation modal and retry tap once
+        if (changed == null && !retriedAfterPopup && !isOptionalPopupStep(step) && tryDismissLanguagePopup()) {
+            return tapOrHoldStep(step, retriedAfterPopup = true, nextTarget = nextTarget, excludedBounds = excludedBounds, stepIdx = stepIdx, onTappedBounds = onTappedBounds)
+        }
+        if (changed == null && failOnNoEffect) throw StepFailure("${step.type.label} on ${step.target?.describe()} had no visible effect", acted = true)
+        if (changed != null) {
+            maybeHealTarget(stepIdx, step, m)
+            waitForPageReady(if (isWebUi) 2200L else 1000L, nextTarget)
+        }
+        val lbl = if (isDouble) "Double-tap" else step.type.label
+        val diag = if (changed == null) {
+            val freshRoot = driver.root()
+            val hints = ArrayList<String>()
+            if (m.node != null && !m.node.enabled) hints += "target is disabled"
+            val blocker = freshRoot?.walk()?.firstOrNull { n ->
+                n.visible && n.bounds.area > 0 && !n.editable && normLabel(n.text ?: n.contentDesc) in setOf("\u00D7", "x", "close", "dismiss", "english", "ok", "accept", "allow")
+            }
+            if (blocker != null) hints += "possible overlay/modal button '${(blocker.text ?: blocker.contentDesc)?.trim()}' is visible"
+            if (isWebUi) hints += "on web forms make sure autocomplete dropdown items were tapped before clicking submit"
+            val hintStr = if (hints.isNotEmpty()) " [HINT: ${hints.joinToString("; ")}]" else ""
+            " (screen did not visibly change - NOT confirmed: do not repeat the same tap$hintStr)"
+        } else ""
+        return "$lbl on ${Guards.labelOf(m.node)} via ${m.how}$diag"
+    }
+
+    private suspend fun locate(
+        step: Step,
+        excludedBounds: Set<Bounds> = emptySet(),
+        allowAutoScroll: Boolean = false,
+    ): Match {
         val t = step.target ?: throw StepFailure("This step has no target")
         val hasSemantic = !t.viewId.isNullOrBlank() || !t.text.isNullOrBlank() || !t.contentDesc.isNullOrBlank()
+        val targetingPopup = isOptionalPopupStep(step)
+        val lbl = normLabel(t.text ?: t.contentDesc)
+        val corruptedModalText = lbl.contains("safevalue") || lbl.startsWith("confirmation")
         if (hasSemantic) {
+            var lastPopupCheck = System.currentTimeMillis()
+            // Phase 1: exact / viewId / contains match while polling for page loads and sweeping late popups
             waitFor(step.timeoutMs) {
                 val root = driver.root() ?: return@waitFor null
-                NodeFinder.find(root, t, driver.screenSize(), allowPosition = false)
+                val size = driver.screenSize()
+                if (corruptedModalText) {
+                    findLanguageOrModalButton(root, size)?.let { b ->
+                        val c = b.bounds.clip(size.first, size.second)
+                        return@waitFor Match(b, c.cx, c.cy, "popup button")
+                    }
+                }
+                NodeFinder.findDetailed(root, t, size, allowPosition = false, excludeBounds = excludedBounds, allowFuzzy = false)?.let { return@waitFor it }
+                val now = System.currentTimeMillis()
+                if (!targetingPopup && now - lastPopupCheck >= 500L) {
+                    lastPopupCheck = now
+                    if (tryDismissLanguagePopup()) return@waitFor null
+                }
+                null
             }?.let { m ->
                 if (strict && m.how != "position") {
                     val root = driver.root()
@@ -860,22 +1181,43 @@ class StepExecutor(
                 }
                 return m
             }
-            // Last resort: the text may be drawn without an accessibility node (canvas, game, web view). Read it off a screenshot.
+            // Phase 2: weighted multi-signal local fuzzy fallback
+            driver.root()?.let { r ->
+                NodeFinder.findDetailed(r, t, driver.screenSize(), allowPosition = false, excludeBounds = excludedBounds, allowFuzzy = true)?.let { return it }
+            }
+            // Phase 3: Local skill auto-scroll discovery (2 down, 1 up) if target scrolled off-screen
+            if (allowAutoScroll && !targetingPopup) {
+                repeat(2) {
+                    if (scrollOnce("down", 0.55f, false, null)) {
+                        driver.root()?.let { r ->
+                            NodeFinder.findDetailed(r, t, driver.screenSize(), allowPosition = false, excludeBounds = excludedBounds, allowFuzzy = true)
+                                ?.let { m -> return m.copy(how = "scroll-discovery") }
+                        }
+                    }
+                }
+                if (scrollOnce("up", 0.70f, false, null)) {
+                    driver.root()?.let { r ->
+                        NodeFinder.findDetailed(r, t, driver.screenSize(), allowPosition = false, excludeBounds = excludedBounds, allowFuzzy = true)
+                            ?.let { m -> return m.copy(how = "scroll-discovery") }
+                    }
+                }
+            }
+            // Phase 4: OCR fallback
             val label = t.text?.takeIf { it.isNotBlank() } ?: t.contentDesc?.takeIf { it.isNotBlank() }
             if (label != null) driver.ocrFind(label)?.let { (x, y) -> return Match(null, x, y, "on-screen text (OCR)") }
-            // Replay fallback: if a learned target's dynamic label changed (e.g. feed/video title) but coordinates were saved, use them once the screen is settled.
+            // Phase 5: Guarded coordinate fallback (only after settle + popup sweep)
             if (!strict && t.relX != null && t.relY != null) {
-                settleWait(1500)
+                waitForPageReady(1500)
+                if (!targetingPopup) tryDismissLanguagePopup()
                 val root = driver.root()
-                if (root != null) NodeFinder.find(root, t, driver.screenSize(), allowPosition = true)?.let { return it }
+                if (root != null) NodeFinder.findDetailed(root, t, driver.screenSize(), allowPosition = true, excludeBounds = excludedBounds, allowFuzzy = false)?.let { return it }
             }
             throw StepFailure("Could not find ${t.describe()} within ${step.timeoutMs} ms")
         }
-        // Position-only target: wait for in-flight loading/transitions to settle before tapping coordinates.
-        if (!strict) settleWait(2000)
+        if (!strict) waitForPageReady(2000)
         waitFor(step.timeoutMs) {
             val root = driver.root() ?: return@waitFor null
-            NodeFinder.find(root, t, driver.screenSize(), allowPosition = true)
+            NodeFinder.findDetailed(root, t, driver.screenSize(), allowPosition = true, excludeBounds = excludedBounds, allowFuzzy = false)
         }?.let { return it }
         throw StepFailure("Could not find ${t.describe()} within ${step.timeoutMs} ms")
     }

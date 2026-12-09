@@ -1,4 +1,4 @@
-package com.vani.app.assistant
+﻿package com.vani.app.assistant
 
 import android.content.Context
 import com.vani.app.VaniApp
@@ -48,25 +48,50 @@ object RepeatStore {
 
 object SkillCompiler {
     private val launcherLike = Regex("launcher|systemui|home", RegexOption.IGNORE_CASE)
+    private val metaTalk = Regex("\\b(okay|ok|save|skill|listen|teach|remember)\\b", RegexOption.IGNORE_CASE)
+    private val dynamicExpect = Regex("(\\u20B9|rs\\.?\\s*\\d|\\d{1,2}:\\d{2}|\\d{1,2}[/-]\\d{1,2}|safevalue|confirmation\\.)", RegexOption.IGNORE_CASE)
     private val tapTypes = setOf(StepType.TAP, StepType.LONG_PRESS)
     private val idleTypes = setOf(StepType.SCROLL, StepType.SWIPE, StepType.WAIT, StepType.WAIT_UNTIL)
     private fun isBack(s: Step) = s.type == StepType.BACK || (s.type == StepType.GLOBAL && s.value.equals("back", true))
 
-    /** Removes repeats and no-ops so replay is short and deterministic. */
+    /** Removes wrong turns, noisy expects, duplicate taps, and meta-talk searches so Local replay is crisp and deterministic. */
     fun compact(raw: List<Step>, startPkg: String?): List<Step> {
         val out = ArrayList<Step>()
         for (s in raw) {
-            // A wrong turn: a tap opened something, the user went back out. Neither the tap nor what was done in
-            // between (scrolling, waiting) belongs in the skill. Typing or another tap in between means it was not a dead end.
+            if (s.type == StepType.WEB_SEARCH && metaTalk.containsMatchIn(s.value.orEmpty())) continue
             if (isBack(s)) {
                 var i = out.lastIndex
                 while (i >= 0 && out[i].type in idleTypes) i--
                 if (i >= 0 && out[i].type in tapTypes) { while (out.lastIndex >= i) out.removeAt(out.lastIndex); continue }
             }
+            val cleanedExpect = s.expect?.trim()?.takeIf { it.isNotEmpty() && it.length <= 36 && !dynamicExpect.containsMatchIn(it) }
+            val normalizedTimeout = when (s.type) {
+                StepType.OPEN_URL, StepType.LAUNCH -> maxOf(s.timeoutMs, 8000L)
+                StepType.TAP, StepType.SET_TEXT -> maxOf(s.timeoutMs, 4500L)
+                else -> s.timeoutMs
+            }
+            val cleanStep = if (s.type == StepType.TAP && s.target != null) {
+                val lbl = (s.target.text ?: s.target.contentDesc).orEmpty().lowercase()
+                if (lbl.contains("safevalue") || lbl.startsWith("confirmation")) {
+                    s.copy(
+                        target = s.target.copy(viewId = null, text = "English", contentDesc = null, relX = null, relY = null, nth = null),
+                        expect = null,
+                        timeoutMs = normalizedTimeout,
+                    )
+                } else s.copy(expect = cleanedExpect, timeoutMs = normalizedTimeout)
+            } else s.copy(expect = cleanedExpect, timeoutMs = normalizedTimeout)
+
             val last = out.lastOrNull()
-            if (s.type == StepType.LAUNCH && last?.type == StepType.LAUNCH && last.value == s.value) continue
-            if (s.type == StepType.SET_TEXT && last?.type == StepType.SET_TEXT && last.target == s.target && !s.mode.equals("append", true)) { out[out.lastIndex] = s; continue }
-            out += s
+            if (cleanStep.type == StepType.LAUNCH && last?.type == StepType.LAUNCH && last.value == cleanStep.value) continue
+            if ((cleanStep.type == StepType.OPEN_URL || cleanStep.type == StepType.WEB_SEARCH) && last?.type == cleanStep.type && last.value == cleanStep.value) continue
+            if (cleanStep.type == StepType.TAP && last?.type == StepType.TAP && last.target == cleanStep.target) continue
+            if (cleanStep.type == StepType.SET_TEXT && last?.type == StepType.SET_TEXT && last.target == cleanStep.target && !cleanStep.mode.equals("append", true)) {
+                out[out.lastIndex] = cleanStep; continue
+            }
+            out += cleanStep
+        }
+        while (out.size > 1 && out.last().type == StepType.GLOBAL && out.last().value?.lowercase() in setOf("home", "recents")) {
+            out.removeAt(out.lastIndex)
         }
         if (out.firstOrNull()?.type != StepType.LAUNCH && !startPkg.isNullOrBlank() && !launcherLike.containsMatchIn(startPkg))
             out.add(0, Step(StepType.LAUNCH, value = startPkg, timeoutMs = 8000, retries = 0))
@@ -117,7 +142,7 @@ class SkillEngine(private val app: VaniApp) {
         val clean = if (draft) draftName(rec) else name.trim()
         val steps = SkillCompiler.templatize(SkillCompiler.compact(rec.steps, rec.pkg), vars)
         if (steps.isEmpty()) return "Nothing to save: no successful screen actions were recorded for this task."
-        if (steps.all { it.type == StepType.LAUNCH }) return "Nothing to save: only opening the app was recorded, and opening an app already works by voice."
+        if (steps.all { it.type == StepType.LAUNCH || it.type == StepType.WEB_SEARCH }) return "Nothing to save: no real taps or inputs were recorded yet. Perform the steps on screen first, then save."
         val pkg = steps.firstOrNull { it.type == StepType.LAUNCH }?.value ?: rec.pkg ?: "android"
         val (apps, actions, _) = app.repo.snapshot()
         if (apps.none { it.packageName == pkg } && app.repo.isInstalled(pkg))
@@ -200,16 +225,37 @@ class SkillEngine(private val app: VaniApp) {
 
     suspend fun run(a: ActionDef, inputs: Map<String, String>, driver: ScreenDriver, onStep: (String) -> Unit): SkillRun {
         val t0 = System.currentTimeMillis()
-        var failed = -1; var total = a.steps.size
-        val ex = StepExecutor(driver, pollMs = 100, settleStableMs = 300, failOnNoEffect = true, secretProvider = { app.settings.savedPassword() }, softExpect = true)
-        val err = ex.run(com.vani.app.executor.IntentBypass.bind(app, a.steps, a.packageName), inputs) { e ->
+        var failed = -1
+        val boundSteps = com.vani.app.executor.IntentBypass.bind(app, a.steps, a.packageName)
+        val total = boundSteps.size
+        val healedTargets = java.util.concurrent.ConcurrentHashMap<Int, com.vani.app.data.Target>()
+        val ex = StepExecutor(
+            driver = driver,
+            pollMs = 60,
+            settleStableMs = 180,
+            failOnNoEffect = true,
+            secretProvider = { app.settings.savedPassword() },
+            softExpect = true,
+            onHealed = { stepIdx, healed -> healedTargets[stepIdx] = healed },
+        )
+        val err = ex.run(boundSteps, inputs) { e ->
             when (e) {
-                is StepEvent.Started -> onStep("▶ ${a.name} ${e.index + 1}/$total")
+                is StepEvent.Started -> onStep("\u25B6 ${a.name} ${e.index + 1}/$total")
                 is StepEvent.Failed -> failed = e.index
                 else -> {}
             }
         }
         val ms = System.currentTimeMillis() - t0
+        if (err == null && healedTargets.isNotEmpty() && boundSteps.size == a.steps.size) {
+            runCatching {
+                val updatedSteps = a.steps.mapIndexed { i, st ->
+                    val h = healedTargets[i]
+                    val hasTemplate = (st.target?.text?.contains('{') == true) || (st.target?.contentDesc?.contains('{') == true)
+                    if (h != null && !hasTemplate) st.copy(target = h) else st
+                }
+                if (updatedSteps != a.steps) app.repo.saveAction(a.copy(steps = updatedSteps))
+            }
+        }
         SkillStore.ran(app, a.id, err == null, ms, err ?: "")
         return if (err == null) SkillRun(true, "Skill \"${a.name}\" finished in ${ms} ms.", ms = ms) else SkillRun(false, err, failed, ms)
     }

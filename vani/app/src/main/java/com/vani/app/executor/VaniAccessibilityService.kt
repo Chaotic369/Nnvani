@@ -1,4 +1,4 @@
-package com.vani.app.executor
+﻿package com.vani.app.executor
 
 import com.vani.app.ui.MainActivity
 import android.util.Log
@@ -22,7 +22,12 @@ import kotlin.coroutines.resume
 class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? = null) : UiNode {
     override val viewId get() = n.viewIdResourceName
     override val text get() = n.text?.toString()
-    override val contentDesc get() = n.contentDescription?.toString()
+    override val contentDesc get() = n.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+        ?: if (Build.VERSION.SDK_INT >= 28) n.tooltipText?.toString()?.takeIf { it.isNotBlank() } else null
+    override val hint get() = if (Build.VERSION.SDK_INT >= 26) n.hintText?.toString()?.takeIf { it.isNotBlank() } else null
+    override val role get() = runCatching { n.extras?.getCharSequence("AccessibilityNodeInfo.roleDescription")?.toString()?.takeIf { it.isNotBlank() } }.getOrNull()
+    override val hasClickableAncestor get() = clickableAncestor() != null
+    override val clickableAncestorViewId get() = n.viewIdResourceName?.takeIf { it.isNotBlank() } ?: clickableAncestor()?.viewIdResourceName?.takeIf { it.isNotBlank() }
     override val bounds: Bounds get() { val r = Rect(); n.getBoundsInScreen(r); return Bounds(r.left, r.top, r.right, r.bottom) }
     override val editable get() = n.isEditable
     override val password get() = n.isPassword
@@ -180,6 +185,24 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
             private fun clampPt(x: Int, y: Int, w: Int, h: Int): Pair<Float, Float> =
                 x.toFloat().coerceIn(1f, (w - 2).coerceAtLeast(1).toFloat()) to y.toFloat().coerceIn(1f, (h - 2).coerceAtLeast(1).toFloat())
 
+            /** Keeps taps strictly outside OS status/navigation gesture bars so taps never trigger Recents or Notification shade. */
+            private fun clampTapPt(x: Int, y: Int, w: Int, h: Int): Pair<Float, Float> {
+                val wm = getSystemService(android.view.WindowManager::class.java)
+                if (Build.VERSION.SDK_INT >= 30 && wm != null) {
+                    val ins = wm.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
+                        android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.navigationBars()
+                    )
+                    val topSafe = (ins.top + 6).coerceIn(1, (h * 0.15f).toInt().coerceAtLeast(2))
+                    val botSafe = (h - ins.bottom - 8).coerceIn((h * 0.80f).toInt(), (h - 2).coerceAtLeast(1))
+                    val leftSafe = (ins.left + 6).coerceIn(1, (w * 0.10f).toInt().coerceAtLeast(2))
+                    val rightSafe = (w - ins.right - 6).coerceIn((w * 0.90f).toInt(), (w - 2).coerceAtLeast(1))
+                    return x.toFloat().coerceIn(leftSafe.toFloat(), rightSafe.toFloat()) to
+                        y.toFloat().coerceIn(topSafe.toFloat(), botSafe.toFloat())
+                }
+                return x.toFloat().coerceIn(6f, (w - 6).coerceAtLeast(2).toFloat()) to
+                    y.toFloat().coerceIn((h * 0.03f).coerceAtLeast(1f), (h * 0.93f).coerceAtLeast(2f))
+            }
+
             // Collect all visible non-Vani interactive windows (popups, dialogs, sheets, split-screen + app) topmost first; never drive Vani's own UI.
             override suspend fun root(): UiNode? {
                 val (w, h) = realScreenSize()
@@ -231,31 +254,31 @@ class RealNode(private val n: AccessibilityNodeInfo, private val ctx: Context? =
 
             override suspend fun tapAt(x: Int, y: Int): Boolean {
                 val (w, h) = realScreenSize()
-                val (fx, fy) = clampPt(x, y, w, h)
-                return gesture(Path().apply { moveTo(fx, fy) }, 70)
+                val (fx, fy) = clampTapPt(x, y, w, h)
+                return gesture(Path().apply { moveTo(fx, fy) }, 45)
             }
 
             override suspend fun doubleTapAt(x: Int, y: Int): Boolean {
                 val (w, h) = realScreenSize()
-                val (fx, fy) = clampPt(x, y, w, h)
+                val (fx, fy) = clampTapPt(x, y, w, h)
                 return withPassThrough {
-                    val s1 = GestureDescription.StrokeDescription(Path().apply { moveTo(fx, fy) }, 0, 55)
+                    val s1 = GestureDescription.StrokeDescription(Path().apply { moveTo(fx, fy) }, 0, 45)
                     if (!dispatchStrokesRaw(listOf(s1))) return@withPassThrough false
-                    delay(70)
-                    val s2 = GestureDescription.StrokeDescription(Path().apply { moveTo(fx, fy) }, 0, 55)
+                    delay(60)
+                    val s2 = GestureDescription.StrokeDescription(Path().apply { moveTo(fx, fy) }, 0, 45)
                     dispatchStrokesRaw(listOf(s2))
                 }
             }
 
             override suspend fun longPressAt(x: Int, y: Int): Boolean {
                 val (w, h) = realScreenSize()
-                val (fx, fy) = clampPt(x, y, w, h)
-                return gesture(Path().apply { moveTo(fx, fy) }, 700)
+                val (fx, fy) = clampTapPt(x, y, w, h)
+                return gesture(Path().apply { moveTo(fx, fy) }, 650)
             }
 
             override suspend fun holdAt(x: Int, y: Int, durationMs: Long): Boolean {
                 val (w, h) = realScreenSize()
-                val (fx, fy) = clampPt(x, y, w, h)
+                val (fx, fy) = clampTapPt(x, y, w, h)
                 return gesture(Path().apply { moveTo(fx, fy) }, durationMs.coerceIn(200, 10_000))
             }
 

@@ -1,4 +1,4 @@
-package com.vani.app.assistant
+﻿package com.vani.app.assistant
 
 import android.content.Context
 import android.content.Intent
@@ -534,10 +534,16 @@ object InstantControls {
         }
     }
 
+    private val META_INTENT = Regex(
+        "\\b(teach|skill|save this|save it|save as|remember that|whenever you|listen|next time|going to teach|don.?t do|not in)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
     /** Only a whole short utterance matches, so long commands ("message mom on whatsapp") fall through to the normal path. */
     fun find(ctx: Context, said: String, apps: List<AppDef>, longOk: Boolean = false, actions: List<ActionDef> = emptyList()): Hit? {
         val (openApps, rules) = load(ctx)
         val c = core(Phonetics.fixWords(said))
+        if (META_INTENT.containsMatchIn(said) && c.split(' ').size >= 4) return null
                 AppVoice.handle(ctx, said)?.let { v -> return Hit.Ctl(LocalIntent.Control("system_action", mapOf("key" to "say", "value" to v.say), v.say), v.delayMs) }
         if (c.isEmpty()) return null
         val shortcuts = actions.filter { a -> a.steps.size == 1 && a.steps[0].value?.startsWith(AppShortcuts.PREFIX) == true }
@@ -678,6 +684,8 @@ object InstantControls {
 
     /** The first finished command in [words], with how many words it used. Null: nothing is complete yet. */
     fun next(ctx: Context, words: List<String>, apps: List<AppDef>, actions: List<ActionDef> = emptyList()): Pair<ChainStep, Int>? {
+        val joined = words.joinToString(" ")
+        if (META_INTENT.containsMatchIn(joined)) return null
         val (openApps, rules) = load(ctx)
         val phrases = rules.filter { it.on }.flatMap { r -> (r.say.split(',') + r.name).map { words(it) to r.run } }
             .filter { it.first.isNotEmpty() }.sortedByDescending { it.first.size }
@@ -691,7 +699,9 @@ object InstantControls {
                 var from = i + 1
                 if (words.getOrNull(from) == "for") from++
                 val end = (from + 1 until words.size).firstOrNull { isBreak(words, it) } ?: return null
-                return ChainStep.Search(words.subList(from, end).joinToString(" ")) to end
+                val qWords = words.subList(from, end)
+                if (qWords.any { it in setOf("okay", "ok", "skill", "save", "teach") }) return null
+                return ChainStep.Search(qWords.joinToString(" ")) to end
             }
             if (w in VERBS || i == 0) {
                 val from = if (w in VERBS) i + 1 else i

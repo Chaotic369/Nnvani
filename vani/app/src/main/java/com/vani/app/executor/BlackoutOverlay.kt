@@ -168,6 +168,26 @@ object BlackoutOverlay {
                 if (black) pushTimerToWeb()
                 "Timer set for ${sec}s"
             }
+            "add", "add_time", "extend" -> {
+                if (!hasTimer) throw StepFailure("FAILED: no Vani timer is running.")
+                if (timerType != "timer") throw StepFailure("FAILED: can only add time to a countdown timer.")
+                val deltaSec = seconds.toDoubleOrNull()?.toLong()?.takeIf { it > 0 }
+                    ?: throw StepFailure("FAILED: say how many seconds to add.")
+                val now = System.currentTimeMillis()
+                if (timerDone) {
+                    timerFromMs = now
+                    timerLenMs = deltaSec * 1000L
+                    timerPausedAtMs = 0L
+                    timerDone = false
+                } else {
+                    timerLenMs += deltaSec * 1000L
+                }
+                if (cleanLabel.isNotBlank()) timerLabel = cleanLabel
+                if (!black) VaniApp.get(s).overlay.ensureMainOverlayForTimer { close() }
+                startTicker()
+                if (black) pushTimerToWeb()
+                "Added ${deltaSec}s to timer (${timerLenMs / 1000L}s total)"
+            }
             "stopwatch" -> {
                 hasTimer = true; active = true
                 timerType = "sw"; timerLenMs = 0L; timerFromMs = System.currentTimeMillis()
