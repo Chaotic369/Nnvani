@@ -46,6 +46,7 @@ class WebBridge(private val a: MainActivity) {
     @JavascriptInterface fun powerSave(): Boolean = (a.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
     @JavascriptInterface fun uiSource(): String = if (a.customUi.exists()) a.customUi.absolutePath else "bundled (assets/ui/index.html)"
     @JavascriptInterface fun customUiPath(): String = a.customUi.absolutePath
+        @JavascriptInterface fun uiPoll(): String = com.vani.app.assistant.AppVoice.takeUi()
 
     @JavascriptInterface fun call(id: Int, method: String, args: String) {
         a.runOnUiThread {
@@ -74,7 +75,7 @@ class WebBridge(private val a: MainActivity) {
         put("volumeDoubleDown", p.volumeDoubleDown); put("volumeUpDown", p.volumeUpDown); put("floatingButton", p.floatingButton)
         put("confirmRisky", p.confirmRisky); put("vaniFirst", p.vaniFirst); put("turboSteps", p.turboSteps); put("smartTranscribe", p.smartTranscribe); put("hasGeminiKey", p.hasGeminiKey); put("hasPicoKey", p.hasPicoKey); put("hasWakeModel", p.wakeModelPath.isNotBlank())
                 put("externalTriggers", p.externalTriggers); put("liveModel", p.liveModel)
-                put("overlayOpacity", p.overlayOpacity); put("overlayBg", p.overlayBg); put("overlayText", p.overlayText); put("overlayRadius", p.overlayRadius); put("overlayOrb", p.overlayOrb); put("overlayOutline", p.overlayOutline); put("voiceOutput", p.voiceOutput); put("autoSaveTasks", p.autoSaveTasks); put("accent", p.accent); put("widgets", p.widgets)
+                put("overlayOpacity", p.overlayOpacity); put("overlayBg", p.overlayBg); put("overlayText", p.overlayText); put("overlayRadius", p.overlayRadius); put("overlayOrb", p.overlayOrb); put("overlayOutline", p.overlayOutline); put("overlayWidth", p.overlayWidth); put("voiceOutput", p.voiceOutput); put("autoSaveTasks", p.autoSaveTasks); put("accent", p.accent); put("widgets", p.widgets)
                 put("wakeEngine", p.wakeEngine); put("owwThreshold", p.owwThreshold); put("owwReady", WakeControl.owwReady(app))
                                 put("liveEngine", p.liveEngine); put("noWait", com.vani.app.assistant.InstantControls.noWait(app)); put("localSpeak", p.localSpeak); put("localOffline", p.localOffline); put("localTranscribe", p.localTranscribe); put("askBeforeSend", p.askBeforeSend); put("autoReadScreen", p.autoReadScreen); put("searchBrowser", p.searchBrowser); put("localModel", localJson())
                                 put("autoPinPay", p.autoPinPay); put("hasSavedPin", p.hasSavedPin); put("userRules", buildJsonArray { p.userRules.forEach { add(it) } })
@@ -427,6 +428,7 @@ class WebBridge(private val a: MainActivity) {
             "overlayBg" -> s.setOverlayBg(v.content)
             "overlayText" -> s.setOverlayText(v.float)
             "overlayRadius" -> s.setOverlayRadius(v.float.toInt())
+                        "overlayWidth" -> s.setOverlayWidth(v.float.toInt())
             "overlayOrb" -> s.setOverlayOrb(v.float.toInt())
             "overlayOutline" -> s.setOverlayOutline(v.boolean)
             "voiceOutput" -> s.setVoiceOutput(v.content)

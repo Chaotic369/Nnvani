@@ -165,7 +165,8 @@ class SettingsRepo(private val ctx: Context) {
         suspend fun setAccent(v: String) = edit { it[K.accent] = if (Regex("#[0-9A-Fa-f]{6}").matches(v)) v.uppercase() else "#E879F9" }
         suspend fun setVoiceOutput(v: String) = edit { it[K.voiceOut] = if (v == "earpiece") "earpiece" else "speaker" }
         suspend fun setLiveModel(v: String) = edit { it[K.liveModel] = v.trim().removePrefix("models/") }
-    suspend fun setLiveEngine(v: String) = edit { it[K.liveEngine] = if (v == "local" || v == "system") v else "cloud" }
+    suspend fun setOverlayWidth(v: Int) = edit { it[K.oWidth] = v.coerceIn(120, 260) }
+        suspend fun setLiveEngine(v: String) = edit { it[K.liveEngine] = if (v == "local" || v == "system") v else "cloud" }
         suspend fun setWidgets(v: String) = edit { it[K.widgets] = v.take(2000) }
     suspend fun setLocalSpeak(v: Boolean) = edit { it[K.localSpeak] = v }
     suspend fun setLocalOffline(v: Boolean) = edit { it[K.localOffline] = v }

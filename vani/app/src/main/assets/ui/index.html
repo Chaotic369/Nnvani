@@ -1773,6 +1773,16 @@ EV.liveChat=d=>{d=d||[];vaniGlow(d);S.lchat=d;renderChat()};
 EV.liveStatus=d=>{S.lstat=d||'';const w=$('lstat');if(w){w.hidden=!(S.live&&S.lstat);const t=$('lstxt');if(t)t.textContent=S.lstat}};
 ACT.live=async()=>{try{await native(S.live?'liveStop':'liveStart')}catch(e){fail(e)}};
 ACT.clearLive=async()=>{try{await native('clearLive')}catch(e){fail(e)}loadLive()};
+/* ---------- voice control of the app: native AppVoice queues commands, the page runs them ---------- */
+function avcSync(){native('prefs').then(function(p){if(!p||!p.model)return;S.prefs=p;var a=String(p.accent||'').toLowerCase();if(a&&a!==ACCNOW)applyAccent(a);renderSettings();renderHome()}).catch(function(){})}
+function avcTab(n){var al={actions:'acts',tasks:'acts',controls:'acts',settings:'set'},k=al[n]||n,hit=null;document.querySelectorAll('#nv button').forEach(function(b){var t=String(b.dataset.t||'').toLowerCase(),x=String(b.textContent||'').toLowerCase();if(!hit&&(t===k||t===n||x.indexOf(n)>=0))hit=b});if(hit){tab(hit.dataset.t);if(n==='controls')actPg('ctl')}else toast('No '+n+' tab')}
+function avcRun(c){var i=c.indexOf(':'),k=i<0?c:c.slice(0,i),v=i<0?'':c.slice(i+1);
+  if(k==='sync')avcSync();
+  else if(k==='tab')avcTab(v);
+  else if(k==='sec'){tab('set');S.sec.add(v);renderSettings();setTimeout(function(){var h=document.querySelector('#setb [data-a="sec"][data-s="'+v+'"]');if(h&&h.scrollIntoView)h.scrollIntoView({block:'start',behavior:'smooth'})},80)}
+  else if(k==='act'){tab('acts');actPg(v)}
+  else if(k==='wdview'){tab('set');S.sec.add('Widgets');S.wdBlack=v==='black';renderSettings()}}
+setInterval(function(){try{if(!HAS||document.hidden)return;var r=VaniNative.uiPoll();if(r)String(r).split('\n').forEach(avcRun)}catch(e){}},150);
 let polledAcc=null,pollN=0;
 setInterval(()=>{if(S.live){if(pollN++%3===0)loadLive();native('prefs').then(p=>{const a=String((p&&p.accent)||'').toLowerCase();if(!a)return;if(polledAcc===null)polledAcc=ACCNOW;if(a!==polledAcc){polledAcc=a;if(a!==ACCNOW){S.prefs.accent=a;applyAccent(a);renderSettings()}}}).catch(()=>{})}},1000);
 loadLive();
