@@ -73,7 +73,7 @@ object BlackoutOverlay {
             /** Vani speaking holds the edge glow and orb; any other state lets them fade out (blackout only). */
             fun speaking(on: Boolean) {
                 if (!active) return
-                run("aiOn($on)")
+                run("aiOn($on)"); run("speak($on)")
             }
 
             /** Legacy hook, no longer called; speaking() and level() are used instead. */

@@ -318,10 +318,28 @@ class OverlayManager(private val ctx: Context) {
     }
     /** 0 connecting / idle, 1 listening, 2 speaking, 3 working. */
     fun setLiveMode(m: Int) {
-        liveOrb?.mode = m; BlackoutOverlay.speaking(m == ORB_SPEAKING)
+        liveOrb?.mode = m; BlackoutOverlay.speaking(m == ORB_SPEAKING); orbGlow(m == ORB_SPEAKING)
         main.post { if (m == ORB_SPEAKING && liveView != null && !BlackoutOverlay.black) showEdgeGlow() else hideEdgeGlow() }
     }
-    private var edgeGlow: View? = null
+    private var glowAnim: android.animation.ValueAnimator? = null
+        /** Pulsing accent halo behind the small live orb while Vani speaks. */
+        private fun orbGlow(on: Boolean) = main.post {
+            glowAnim?.cancel(); glowAnim = null
+            val o = liveOrb ?: return@post
+            if (!on) { o.background = null; return@post }
+            val r = if (o.width > 0) o.width / 2f else dp(25).toFloat()
+            val g = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT; gradientRadius = r
+                colors = intArrayOf(androidx.core.graphics.ColorUtils.setAlphaComponent(liveAccent, 0x99), androidx.core.graphics.ColorUtils.setAlphaComponent(liveAccent, 0x33), 0)
+            }
+            o.background = g
+            glowAnim = android.animation.ValueAnimator.ofInt(110, 255).apply {
+                duration = 600; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE
+                addUpdateListener { g.alpha = it.animatedValue as Int }
+                start()
+            }
+        }
+        private var edgeGlow: View? = null
         private val passCount = java.util.concurrent.atomic.AtomicInteger(0)
         private val hideCount = java.util.concurrent.atomic.AtomicInteger(0)
         private val savedVis = HashMap<View, Int>()
@@ -390,7 +408,7 @@ class OverlayManager(private val ctx: Context) {
         }
     /** Audio level 0..1 from the microphone or Vani's voice, any thread. */
     fun pushLiveLevel(l: Float) { liveOrb?.push(l); BlackoutOverlay.level(l) }
-    private fun removeLiveNow() { hideEdgeGlow(); removeDragTarget(); liveView?.let { v -> v.animate().cancel(); runCatching { wm()?.removeView(v) } }; liveView = null; liveText = null; liveOrb = null; liveCap = null }
+    private fun removeLiveNow() { glowAnim?.cancel(); glowAnim = null; hideEdgeGlow(); removeDragTarget(); liveView?.let { v -> v.animate().cancel(); runCatching { wm()?.removeView(v) } }; liveView = null; liveText = null; liveOrb = null; liveCap = null }
     fun hideLive() { LiveStatus.text.value = ""; BlackoutOverlay.ai(""); hideLiveView() }
 
     private fun hideLiveView() = main.post {
