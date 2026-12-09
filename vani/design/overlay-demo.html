@@ -407,7 +407,7 @@ if(k!==mkey){mkey=k;mcard.querySelector('.npn').textContent=tr.n;mcard.querySele
 mcard.querySelectorAll('.pp').forEach(function(b){b.innerHTML=mic(MI[MUS.play?'pause':'play'])})}
 mcard.style.setProperty('--ac',V('acc'));
 msk.firstChild.style.width=msk.lastChild.style.left=(MUS.pos/tr.d*100)+'%';
-if(MUS.play){var s=performance.now()/1000,bt=Math.pow(Math.max(0,Math.sin(s*2.1*6.2832)),2);mcard.style.setProperty('--vzh',(Math.sin(s*.65)*95+bt*22).toFixed(1)+'deg')}else mcard.style.removeProperty('--vzh');
+if(MUS.play){var s=performance.now()/1000;mcard.style.setProperty('--vzh',(Math.sin(s*.25)*25).toFixed(1)+'deg')}else mcard.style.removeProperty('--vzh');
 var ts=mcard.querySelectorAll('.npts span');ts[0].textContent=aFmt(MUS.pos*1000,false);ts[1].textContent=aFmt(tr.d*1000,false);
 mcard.style.left=Math.max(0,Math.min(ph.clientWidth-mcard.offsetWidth,mpos.x))+'px';
 mcard.style.top=Math.max(0,Math.min(ph.clientHeight-mcard.offsetHeight-8,mpos.y))+'px'}
