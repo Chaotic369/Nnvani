@@ -56,7 +56,7 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 .vorb g g:nth-child(3){animation-duration:13s}
 @keyframes vspin{to{transform:rotate(360deg)}}
 .vnp{position:absolute;z-index:52;display:flex;flex-direction:column;width:calc(100% - 32px);padding:10px 12px 10px 10px;border-radius:24px;background:rgba(255,255,255,.05);color:#f4f4f6;font:400 14px/20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:none;cursor:grab;opacity:0;visibility:hidden;transition:opacity .35s ease,visibility .35s}
-.vnp::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 15% 50%,var(--ac),transparent 70%);filter:hue-rotate(var(--vzh,0deg));opacity:.12;pointer-events:none}
+.vnp::before{content:"";position:absolute;inset:0;background:var(--npg,transparent);opacity:.12;pointer-events:none}
 .vnp.show{opacity:1;visibility:visible}
 .vnp svg{width:18px;height:18px;flex:none}
 .vnp button{width:34px;height:34px;flex:none;border:0;margin:0;padding:0;border-radius:50%;display:grid;place-items:center;background:none;color:#fff;opacity:.75}
@@ -397,6 +397,7 @@ mcard.innerHTML='<div class="nph"><div class="npa">'+mic(MI.music)+'</div><div c
 ph.appendChild(mcard);
 var msk=mcard.querySelector('.nsk');
 function musSkip(d){MUS.i=(MUS.i+d+TRACKS.length)%TRACKS.length;MUS.pos=0}
+function mhue(h){var n=parseInt(String(h).slice(1),16),r=(n>>16)/255,g=(n>>8&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(!d)return 280;var u=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;u*=60;return u<0?u+360:u}
 function musTick(dt){var tr=TRACKS[MUS.i];
 if(MUS.on&&MUS.play){MUS.pos+=dt;if(MUS.pos>=tr.d){if(MUS.loop)MUS.pos=0;else musSkip(1);tr=TRACKS[MUS.i]}}
 var show=!!(ACT&&ACT.black&&MUS.on&&MUS.dis!==MUS.i);
@@ -407,7 +408,10 @@ if(k!==mkey){mkey=k;mcard.querySelector('.npn').textContent=tr.n;mcard.querySele
 mcard.querySelectorAll('.pp').forEach(function(b){b.innerHTML=mic(MI[MUS.play?'pause':'play'])})}
 mcard.style.setProperty('--ac',V('acc'));
 msk.firstChild.style.width=msk.lastChild.style.left=(MUS.pos/tr.d*100)+'%';
-if(MUS.play){var s=performance.now()/1000;mcard.style.setProperty('--vzh',(Math.sin(s*.25)*25).toFixed(1)+'deg')}else mcard.style.removeProperty('--vzh');
+var now=performance.now();
+if(MUS.play&&now-(musTick.last||0)>=95){musTick.last=now;
+var s=now/1000,bt=Math.pow(Math.max(0,Math.sin(s*2.1*6.2832)),2),sw=Math.sin(s*.65)*95+bt*22;
+mcard.style.setProperty('--npg','radial-gradient(circle at 15% 50%,hsl('+((mhue(V('acc'))+sw+360)%360).toFixed(0)+' 85% 60%),transparent 70%)')}
 var ts=mcard.querySelectorAll('.npts span');ts[0].textContent=aFmt(MUS.pos*1000,false);ts[1].textContent=aFmt(tr.d*1000,false);
 mcard.style.left=Math.max(0,Math.min(ph.clientWidth-mcard.offsetWidth,mpos.x))+'px';
 mcard.style.top=Math.max(0,Math.min(ph.clientHeight-mcard.offsetHeight-8,mpos.y))+'px'}

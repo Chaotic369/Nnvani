@@ -1808,12 +1808,12 @@ try{native('liveChat').then(v=>{S.lchat=v||[];renderChat()}).catch(()=>{})}catch
 
   let loopLast=0;
     function loop(now){
-      if(document.hidden||now-loopLast<33){requestAnimationFrame(loop);return}
+      if(document.hidden||now-loopLast<95){requestAnimationFrame(loop);return}
       loopLast=now;
       const pl=!!(media&&media.playing);
     if(ph.classList.contains('musicon')!==pl)ph.classList.toggle('musicon',pl);
     if(pl){
-      const s=now/1000,sw=Math.sin(s*.25)*25;
+      const s=now/1000,bt=Math.pow(Math.max(0,Math.sin(s*2.1*6.2832)),2),sw=Math.sin(s*.65)*95+bt*22;
       ph.style.setProperty('--vzh',sw.toFixed(1)+'deg');
       if(!np.hidden)np.style.setProperty('--npg','radial-gradient(circle at 15% 50%,hsl('+((hueOf(ACCNOW)+sw+360)%360).toFixed(0)+' 85% 60%),transparent 70%)');
     }else if(ph.style.getPropertyValue('--vzh')){
