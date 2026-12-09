@@ -42,7 +42,7 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 <div id="tgt">✕</div><div id="toast">Session ended</div></div>
 
 <div class="card"><h2>Overlay</h2><div class="g">
-<label class="full">Background opacity <b id="o_op">100</b>%<input type="range" id="op" min="0" max="100" step="5" value="100"></label>
+<label class="full">Background opacity <b id="o_op">80</b>%<input type="range" id="op" min="0" max="100" step="5" value="80"></label>
 <label>Corners<select id="co"><option value="24" selected>Round</option><option value="0">Pixel</option></select></label>
 <label>Accent<input type="color" id="acc" value="#e879f9"></label>
 <label class="full">Caption width <b id="o_w">180</b> dp<input type="range" id="w" min="120" max="260" step="5" value="180"></label>
@@ -52,8 +52,8 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 <div class="card"><h2>Preview</h2><div class="g">
 <label class="full">Wallpaper link<input type="text" id="wurl" placeholder="Paste an image link"></label>
 <label>Wallpaper file<input type="file" id="wfile" accept="image/*"></label>
-<label>State<select id="mode"><option value="0">Idle</option><option value="1">Listening</option><option value="2" selected>Speaking</option><option value="3">Working</option></select></label>
-</div><input type="hidden" id="msg" value="Live · speak now">
+<label>State<select id="mode"><option value="0" selected>Idle</option><option value="1">Listening</option><option value="2">Speaking</option><option value="3">Working</option></select></label>
+</div><input type="hidden" id="msg" value="Vani: I have saved the recommended video to your playlist.">
 <button id="wclear">Remove wallpaper</button></div>
 
 
@@ -71,6 +71,7 @@ function pt(r,a){var q=a*Math.PI/180;return(50+r*Math.cos(q)).toFixed(2)+','+(50
 function ring(r,a,k,o){var s=[];for(var i=0;i<120;i++)s.push(pt(r+a*Math.sin(k*i*Math.PI/60+o),i*3));return'<path d="M'+s.join(' L')+'Z"/>'}
 var ga='',gb='',gs='',i;
 
+for(i=0;i<4;i++)ga+=ring(39,7,5,i*Math.PI/2);
 for(i=0;i<3;i++)gb+=ring(28,4,4,i*Math.PI*2/3);
 for(i=0;i<12;i++)gs+='<path d="M'+pt(22,i*30)+' C'+pt(31,i*30+34)+' '+pt(40,i*30-4)+' '+pt(49,i*30+30)+'"/>';
 orb.innerHTML=''
@@ -100,7 +101,7 @@ $('rings').setAttribute('stroke',V('acc'));$('rings').setAttribute('stroke-width
 $('mic').setAttribute('stroke',V('acc'));$('bars').setAttribute('fill',V('acc'));
 cap.style.background='none';cap.style.border='0';
 cap.style.color='#f8f5ff';cap.style.fontSize=14.5*.85*K+'px';cap.style.lineHeight='1.35';cap.style.letterSpacing='.01em';
-cap.style.padding=6*K+'px '+10*K+'px';cap.style.fontWeight='700';
+cap.style.padding=12*K+'px '+18*K+'px';cap.style.fontWeight='700';
 cap.style.opacity=hidden?0:1;
 var m=V('msg'),h='',mm=m.match(/^(You:|Vani:)(.*)$/);
 if(mm){h='<b style="color:'+(mm[1]=='You:'?'#ffc857':lt(V('acc')))+'">'+mm[1]+'</b>';m=mm[2]}
@@ -113,7 +114,7 @@ function code(){
 $('out').value='// Settings > Overlay\noverlayOpacity = '+V('op')+'\noverlayRadius = '+V('co')+'  // '+(V('co')=='0'?'Pixel':'Round')+'\noverlayWidth = '+V('w')+'\noverlayOrb = '+V('size')+'\naccent = "'+V('acc').toUpperCase()+'"'}
 function frame(n){var dt=Math.min(.05,(n-(last||n))/1000);last=n;t+=dt;var m=+V('mode');
 speed+=([1,4,3,6][m]-speed)*Math.min(1,dt*2);spin+=dt*speed;
-$('ga').setAttribute('transform','rotate('+(spin*4).toFixed(2)+' 50 50)');
+$('ga').setAttribute('transform','rotate('+(spin*3).toFixed(2)+' 50 50)');
 $('gb').setAttribute('transform','rotate('+(-spin*6).toFixed(2)+' 50 50)');
 $('gs').setAttribute('transform','rotate('+(spin*2).toFixed(2)+' 50 50)');
 var on=m==1||m==2;$('mic').style.display=on?'none':'';
