@@ -367,6 +367,35 @@ try{localStorage.setItem('vaniNoteTitle',ttl.value)}catch(e){}
 nwarn.style.display='none';note.style.display='none';wmsg('Note saved')});
 $('anote').addEventListener('click',function(){nwarn.style.display='none'});
 noteFit();
+note.id='qnote';
+var ncss=document.createElement('style');
+ncss.textContent='#qnote{width:140px!important;padding:4px 8px!important;border:0!important;box-shadow:none!important;border-radius:12px!important;background:rgba(0,0,0,.82)!important}#qnote>div{font-size:11px!important}#qnote>div:first-child{border:0!important;margin:0!important}#qnote input[aria-label="Note title"]{font-size:11px!important}#qnote textarea{height:52px!important;font-size:11px!important}#qnote label{flex-direction:row!important;align-items:center!important;gap:5px!important;margin:0!important;padding:2px 0!important;font-size:11px!important}#qnote label input{flex:none!important;width:12px!important;height:12px!important;margin:0!important;padding:0!important}';
+document.head.appendChild(ncss);
+nlist.style.height='auto';nlist.style.maxHeight='80px';
+var oldx=nhd.querySelector('button');if(oldx)oldx.remove();
+function nbtn(label,d){var b=document.createElement('button');b.type='button';b.setAttribute('aria-label',label);
+b.style.cssText='flex:none;display:flex;align-items:center;justify-content:center;width:20px;height:22px;margin:0;padding:0;border:0;background:none;color:inherit;cursor:pointer';
+b.innerHTML='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
+b.addEventListener('mousedown',function(e){e.preventDefault()});
+nhd.appendChild(b);return b}
+var ndel=nbtn('Delete note','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'),nok=nbtn('Save note','M5 12l5 5L19 7');
+var nwarn=document.createElement('div');
+nwarn.style.cssText='display:none;padding:4px 0 2px;color:#ff6b61';
+nwarn.innerHTML='⚠ Delete this note?<div style="display:flex;justify-content:flex-end;gap:10px"><button type="button">Cancel</button><button type="button">Delete</button></div>';
+note.appendChild(nwarn);
+var wb=nwarn.querySelectorAll('button');
+wb.forEach(function(b){b.style.cssText='background:none;border:0;margin:0;padding:3px 0;font-size:11px;color:inherit;cursor:pointer'});
+wb[0].style.opacity=.7;wb[1].style.fontWeight='700';
+ndel.addEventListener('click',function(){nwarn.style.display='block';noteFit()});
+wb[0].addEventListener('click',function(){nwarn.style.display='none'});
+wb[1].addEventListener('click',function(){nta.blur();nta.value='';ttl.value='';
+try{localStorage.removeItem('vaniNote');localStorage.removeItem('vaniNoteTitle')}catch(e){}
+editList();nwarn.style.display='none';note.style.display='none';wmsg('Note deleted')});
+nok.addEventListener('click',function(){nta.blur();keepNote();
+try{localStorage.setItem('vaniNoteTitle',ttl.value)}catch(e){}
+nwarn.style.display='none';note.style.display='none';wmsg('Note saved')});
+$('anote').addEventListener('click',function(){nwarn.style.display='none'});
+noteFit();
 setInterval(actTick,40);
 render();requestAnimationFrame(frame);
 </script></body></html>
