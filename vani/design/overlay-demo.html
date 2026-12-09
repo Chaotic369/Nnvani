@@ -233,9 +233,9 @@ var dim=document.createElement('div');
 dim.style.cssText='position:absolute;inset:0;background:#000;z-index:50;visibility:hidden;clip-path:circle(0px at 50% 50%)';
 var dimOn=false,dimAt='50% 50%',DIMT='clip-path .8s cubic-bezier(.4,0,.2,1),visibility .8s';
 function dimSet(on){on=!!on;if(on==dimOn)return;dimOn=on;
-if(on){var p=ph.getBoundingClientRect(),r=row.getBoundingClientRect();
-dimAt=(r.left+r.width/2-p.left)+'px '+(r.top+r.height/2-p.top)+'px';
-dim.style.transition='none';dim.style.clipPath='circle(0px at '+dimAt+')';void dim.offsetWidth}
+var p=ph.getBoundingClientRect(),r=row.getBoundingClientRect(),at=(r.left+r.width/2-p.left)+'px '+(r.top+r.height/2-p.top)+'px';
+if(on||at!=dimAt){dimAt=at;
+dim.style.transition='none';dim.style.clipPath='circle('+(on?'0px':'150%')+' at '+dimAt+')';void dim.offsetWidth}
 dim.style.transition=DIMT;
 dim.style.visibility=on?'visible':'hidden';
 dim.style.clipPath='circle('+(on?'150%':'0px')+' at '+dimAt+')'}
