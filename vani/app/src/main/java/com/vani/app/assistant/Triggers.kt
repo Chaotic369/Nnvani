@@ -129,7 +129,7 @@ class LiveSession(private val app: VaniApp) {
 
 SEE: the current screen is attached to EVERY tool result as untrusted_screen_data, already waited until it stopped changing: numbered elements like `#7 [btn] "Send" id=send @0.92,0.93`. First line screen_changed=true|false tells you whether the screen changed since you last saw it; false right after an action means that action probably did not work, so try another element or a different approach yourself. NEVER ask the user to read, show, or wait for the screen, and never say you are going to read it: you already have it. Call read_screen only when you need a fresh copy and have not just done an action. Before saying a task is done, check the attached screen proves it (the sent message appears, the switch changed, the page loaded); if not, fix it yourself without asking. Prefer tap_node(index) over tap_element when text is duplicated or unclear. A list marked ↓scroll continues below: scroll and read on instead of asking; when the user wants something read out or summarised from a long screen, scroll through it silently and then answer. Sparse screens (canvas, game, video, image) come with an automatic screenshot and OCR text: use them, and call look_screen only for a newer screenshot. Never announce or comment on the screen being off: tools wake it silently by themselves.
 FACTS: for anything current or uncertain (news, weather, sports scores, prices, who/what/when questions, recent events), call web_search; it opens Google in Chrome on the results, then call read_screen and speak the answer in your own words. Never say you cannot browse or search.
-ACT: launch_app, tap_node, tap_element, tap_coordinates (all support doubleTap=true), double_tap, hold_element (by index, query or xNorm/yNorm), type_text (modes replace/append, field by index), select_text, clipboard, scroll (direction, amount, mode fast/top/bottom, untilText, optional index/query for nested carousels/sheets; auto-swipes WebViews/canvas), pinch (zoom in/out), drag (supports holdMs lift, durationMs move, dropHoldMs settle-drop, optional waypoints & fromQuery/toQuery), drag_node (pick up element #from and drop on #to OR toX/toY with holdMs lift & dropHoldMs drop), press_key, wait_until, open_url, web_search, search_screen, send_media, whatsapp_message, call. Annotated screenshots include numbered Set-of-Mark badges (#1, #2...) matching tap_node/drag_node and 0.0-1.0 edge rulers for tap_coordinates/drag.
+ACT: launch_app, window_manage (ALWAYS call window_manage instead of launch_app for split screen, floating/freeform window, saving/opening split pairs, swapping/shifting apps above or below, replacing a split app in its position, or opening an app in the bottom split; NEVER say it opened if window_manage returns FAILED), tap_node, tap_element, tap_coordinates (all support doubleTap=true), double_tap, hold_element (by index, query or xNorm/yNorm), type_text (modes replace/append, field by index), select_text, clipboard, scroll (direction, amount, mode fast/top/bottom, untilText, optional index/query for nested carousels/sheets; auto-swipes WebViews/canvas), pinch (zoom in/out), drag (supports holdMs lift, durationMs move, dropHoldMs settle-drop, optional waypoints & fromQuery/toQuery), drag_node (pick up element #from and drop on #to OR toX/toY with holdMs lift & dropHoldMs drop), press_key, wait_until, open_url, web_search, search_screen, send_media, whatsapp_message, call. Annotated screenshots include numbered Set-of-Mark badges (#1, #2...) matching tap_node/drag_node and 0.0-1.0 edge rulers for tap_coordinates/drag.
 PHONE: global_action (home, back, recents, notifications, quick_settings, power_dialog, lock_screen = screen off, screenshot), system_action (brightness, volume, mute, media, flashlight, dnd, rotation, screen_timeout, wake_screen, timer, alarm, wifi, bluetooth, airplane, nfc, location, setting_put/get), open_settings (any settings page), device_state.
 FAST CONTROLS (always use the direct tool, one call, never tap through Settings screens when a control exists; afterwards say the result in one short sentence). These tools return NO screen, only a verified result text: call the tool FIRST, wait for its result, then repeat that result truthfully. Never say it is done before the result arrives. If the result says still playing, failed, refused or not confirmed, say exactly that and try the next way yourself (for music that will not stop: open the player or the media notification, read_screen, tap its pause button):
 - flashlight / torch: system_action flashlight on|off|toggle. "torch chalu / band karo" too.
@@ -185,9 +185,9 @@ RIGHT PLACE FIRST: before typing or sending in any chat, the title on the attach
 DONE MEANS VERIFIED: say a task is done only when the last tool result had ok=true and does not say NOT confirmed, and the attached screen (or the control tool's result text) shows the effect. Otherwise say plainly what you could not confirm and try another way; never say done, ho gaya or kar diya on a guess.
 When you finish a task, say so in one short sentence. If the user says stop or goodbye, call end_session."""
         /** Tools whose result is self-contained: no screen is read or sent after them (saves 0.5 - 2 s per command). */
-        private val CONTROL_ONLY = setOf("system_action", "call", "send_sms", "read_sms", "read_notifications", "read_calendar", "add_event", "remind_me", "dnd_for", "call_log", "redial", "call_back", "answer_call", "end_call", "speaker", "set_ask_before_send", "set_auto_pin_pay", "remember_rule", "forget_rule", "list_rules", "save_password", "set_theme_color", "rename_skill", "save_skill", "task_start", "end_session", "device_state", "list_skills", "forget_skill", "check_downloads")
+        private val CONTROL_ONLY = setOf("system_action", "call", "send_sms", "read_sms", "read_notifications", "read_calendar", "add_event", "remind_me", "dnd_for", "call_log", "redial", "call_back", "answer_call", "end_call", "speaker", "set_ask_before_send", "set_auto_pin_pay", "remember_rule", "forget_rule", "list_rules", "save_password", "set_theme_color", "rename_skill", "save_skill", "task_start", "end_session", "switch_mode", "vani_settings", "device_state", "list_skills", "forget_skill", "check_downloads")
         /** Tools after which the executor has already waited for the screen to settle, so one read is enough. */
-        private val SETTLED = setOf("tap_node", "tap_element", "tap_coordinates", "double_tap", "type_text", "select_text", "clipboard", "press_key", "hold_element", "scroll", "pinch", "drag", "drag_node", "wait_until", "global_action", "launch_app")
+        private val SETTLED = setOf("tap_node", "tap_element", "tap_coordinates", "double_tap", "type_text", "select_text", "clipboard", "press_key", "hold_element", "scroll", "pinch", "drag", "drag_node", "wait_until", "global_action", "launch_app", "window_manage")
         /** Tools that open a web page or search and need a short extra settle window before reading results. */
         private val WAIT_LONGER = setOf("web_search", "open_url", "search_screen")
         private val SCREEN_SYSTEM_KEYS = setOf("camera", "open_settings", "show_alarms", "show_timers", "dark_mode")
@@ -385,14 +385,12 @@ When you finish a task, say so in one short sentence. If the user says stop or g
         }
         scope.launch {
             val engine = app.settings.prefsNow().liveEngine
-            val useSystem = engine == "system"
-            val useLocal = forceLocal || engine == "local" || useSystem
+            val useSystem = false
+            val useLocal = forceLocal || engine == "local" || engine == "system"
             val key = app.settings.geminiKey()
-            if (useSystem) {
-                if (!android.speech.SpeechRecognizer.isRecognitionAvailable(app)) { fail("This phone has no system speech recogniser. Install or enable one, or pick another Live engine in Settings."); return@launch }
-            } else if (useLocal) {
-                if (!LocalModel.ready(app)) { fail("Local live mode needs the model files: missing ${LocalModel.missing(app).joinToString()}. Import them in Settings > Local live mode."); return@launch }
-            } else if (key.isNullOrBlank()) { fail("No Gemini API key saved. Add one in Settings."); return@launch }
+            if (useLocal) {
+                if (!android.speech.SpeechRecognizer.isRecognitionAvailable(app)) { fail("This phone has no speech recogniser (Google Soda). Enable Google Speech Services or switch to Gemini Live in Settings."); return@launch }
+            } else if (key.isNullOrBlank()) { fail("No Gemini API key saved. Add one in Settings, or switch Live engine to Local."); return@launch }
             localMode = useLocal; fastVad = true
             chain = !useLocal && InstantControls.chain(app); chainBuf.setLength(0); chainRan.clear(); chainAt = 0L
             ready = false; micWanted = mic; micOn.value = false
@@ -417,12 +415,115 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             runCatching { LiveService.start(app) }   // may be refused from the background; the wake-word service then keeps the process alive
             val ps = app.settings.prefsNow()
             app.overlay.showLive(com.vani.app.executor.OverlayStyle(ps.overlayOpacity, ps.overlayBg, ps.overlayText, ps.overlayRadius, ps.overlayOrb, ps.overlayOutline)) { stop() }
-            if (useLocal) { app.overlay.updateLive(if (useSystem) "Starting recogniser…" else "Loading local model…"); local.begin(token) }
+            if (useLocal) { app.overlay.updateLive("Starting fast local..."); local.begin(token) }
             else { app.overlay.updateLive("Connecting…"); connect(key!!, token) }
         }
     }
 
     fun stop() { scope.launch { finish(null) } }
+
+    /** Switches live engine ("cloud" = Gemini Live / intelligence, "local" = fastest local) and restarts the active session cleanly. */
+    internal fun switchEngine(target: String) {
+        val eng = if (target == "local") "local" else "cloud"
+        scope.launch {
+            app.settings.setLiveEngine(eng)
+            if (active.value) {
+                finish(null)
+                delay(280)
+                start("ModeSwitch", mic = true, forceLocal = (eng == "local"))
+            }
+        }
+    }
+
+    /** Full programmatic control over every Vani app setting for both Gemini Live and Local mode. */
+    internal suspend fun handleVaniSetting(action: String, rawKey: String, rawValue: String): String {
+        val s = app.settings
+        val p = s.prefsNow()
+        if (action == "list" || (action == "get" && rawKey.isBlank())) {
+            return "liveEngine=${p.liveEngine}, localOffline=${p.localOffline}, localSpeak=${p.localSpeak}, voiceOutput=${p.voiceOutput}, " +
+                "silenceSec=${p.silenceSec}, vaniFirst=${p.vaniFirst}, autoReadScreen=${p.autoReadScreen}, askBeforeSend=${p.askBeforeSend}, " +
+                "autoSaveTasks=${p.autoSaveTasks}, autoPinPay=${p.autoPinPay}, confirmRisky=${p.confirmRisky}, turboSteps=${p.turboSteps}, " +
+                "floatingButton=${p.floatingButton}, wakeEnabled=${p.wakeEnabled}, wakeEngine=${p.wakeEngine}, searchBrowser=${p.searchBrowser}, " +
+                "accent=${p.accent}, overlayOpacity=${p.overlayOpacity}, overlayOrb=${p.overlayOrb}, model=${p.model}, liveModel=${p.liveModel}"
+        }
+        val k = rawKey.lowercase().replace("_", "").replace("-", "").replace(" ", "")
+        if (action == "get") {
+            val v = when (k) {
+                "liveengine", "engine", "mode" -> p.liveEngine
+                "localoffline", "offline", "offlineonly" -> p.localOffline.toString()
+                "localspeak", "speak", "tts" -> p.localSpeak.toString()
+                "voiceoutput", "speaker", "audiooutput" -> p.voiceOutput
+                "silencesec", "silence" -> p.silenceSec.toString()
+                "vanifirst", "alwayson" -> p.vaniFirst.toString()
+                "autoreadscreen", "readscreen" -> p.autoReadScreen.toString()
+                "askbeforesend" -> p.askBeforeSend.toString()
+                "autosavetasks", "autosave" -> p.autoSaveTasks.toString()
+                "autopinpay", "autopin" -> p.autoPinPay.toString()
+                "confirmrisky" -> p.confirmRisky.toString()
+                "turbosteps", "turbo" -> p.turboSteps.toString()
+                "floatingbutton", "float" -> p.floatingButton.toString()
+                "wakeenabled", "wake", "wakeword" -> p.wakeEnabled.toString()
+                "wakeengine" -> p.wakeEngine
+                "volumedoubledown" -> p.volumeDoubleDown.toString()
+                "volumeupdown" -> p.volumeUpDown.toString()
+                "searchbrowser", "browser" -> p.searchBrowser
+                "accent", "themecolor", "color" -> p.accent
+                "overlayopacity" -> p.overlayOpacity.toString()
+                "overlaybg" -> p.overlayBg
+                "overlaytext" -> p.overlayText.toString()
+                "overlayradius" -> p.overlayRadius.toString()
+                "overlayorb" -> p.overlayOrb.toString()
+                "overlayoutline" -> p.overlayOutline.toString()
+                "model" -> p.model
+                "livemodel" -> p.liveModel
+                else -> return "Unknown setting '$rawKey'."
+            }
+            return "$rawKey is $v."
+        }
+        val vl = rawValue.lowercase()
+        val boolVal = vl in setOf("true", "on", "yes", "1", "enable", "enabled")
+        when (k) {
+            "liveengine", "engine", "mode" -> {
+                val eng = if (vl.contains("local") || vl.contains("fast") || vl.contains("offline")) "local" else "cloud"
+                switchEngine(eng)
+                return if (eng == "local") "Switched to fastest local mode." else "Switched to Gemini intelligence mode."
+            }
+            "localoffline", "offline", "offlineonly" -> { s.setLocalOffline(boolVal); return "Offline only set to $boolVal." }
+            "localspeak", "speak", "tts" -> { s.setLocalSpeak(boolVal); return "Speak replies aloud set to $boolVal." }
+            "voiceoutput", "speaker", "audiooutput" -> {
+                val out = if (vl.contains("ear")) "earpiece" else "speaker"
+                s.setVoiceOutput(out); voiceOut = out
+                return "Voice output set to $out."
+            }
+            "silencesec", "silence" -> {
+                val f = rawValue.toFloatOrNull() ?: return "Silence must be a number in seconds."
+                s.setSilence(f); return "Silence duration set to $f seconds."
+            }
+            "vanifirst", "alwayson" -> { s.setVaniFirst(boolVal); return "Vani-first wake gate set to $boolVal." }
+            "autoreadscreen", "readscreen" -> { s.setAutoReadScreen(boolVal); return "Auto read screen set to $boolVal." }
+            "askbeforesend" -> { s.setAskBeforeSend(boolVal); return "Ask before send set to $boolVal." }
+            "autosavetasks", "autosave" -> { s.setAutoSaveTasks(boolVal); return "Auto save tasks set to $boolVal." }
+            "autopinpay", "autopin" -> { s.setAutoPinPay(boolVal); return "Auto PIN/pay set to $boolVal." }
+            "confirmrisky" -> { s.setConfirm(boolVal); return "Confirm risky actions set to $boolVal." }
+            "turbosteps", "turbo" -> { s.setTurbo(boolVal); return "Turbo steps set to $boolVal." }
+            "floatingbutton", "float" -> { s.setFloat(boolVal); return "Floating button set to $boolVal." }
+            "wakeenabled", "wake", "wakeword" -> { s.setWake(boolVal); return "Wake word set to $boolVal." }
+            "wakeengine" -> { val we = if (vl.contains("oww") || vl.contains("open")) "oww" else "porcupine"; s.setWakeEngine(we); return "Wake engine set to $we." }
+            "volumedoubledown" -> { s.setVolDD(boolVal); return "Volume double-down trigger set to $boolVal." }
+            "volumeupdown" -> { s.setVolUD(boolVal); return "Volume up-down trigger set to $boolVal." }
+            "searchbrowser", "browser" -> { val br = if (vl.contains("default")) "default" else "chrome"; s.setSearchBrowser(br); return "Search browser set to $br." }
+            "accent", "themecolor", "color" -> { s.setAccent(rawValue); return "Accent color set to $rawValue." }
+            "overlayopacity" -> { val n = rawValue.toIntOrNull() ?: return "Invalid opacity."; s.setOverlayOpacity(n); return "Overlay opacity set to $n." }
+            "overlaybg" -> { s.setOverlayBg(rawValue); return "Overlay background set to $rawValue." }
+            "overlaytext" -> { val f = rawValue.toFloatOrNull() ?: return "Invalid text size."; s.setOverlayText(f); return "Overlay text size set to $f." }
+            "overlayradius" -> { val n = rawValue.toIntOrNull() ?: return "Invalid radius."; s.setOverlayRadius(n); return "Overlay radius set to $n." }
+            "overlayorb" -> { val n = rawValue.toIntOrNull() ?: return "Invalid orb size."; s.setOverlayOrb(n); return "Overlay orb size set to $n." }
+            "overlayoutline" -> { s.setOverlayOutline(boolVal); return "Overlay outline set to $boolVal." }
+            "model" -> { s.setModel(rawValue); return "Text model set to $rawValue." }
+            "livemodel" -> { s.setLiveModel(rawValue); return "Live model set to $rawValue." }
+            else -> return "Unknown setting '$rawKey'."
+        }
+    }
 
     /** "Only act when I say Vani" means always on: if the connection drops by itself, listen again (backing off, at most 6 tries). */
     private suspend fun reconnectIfAlwaysOn() {
@@ -500,6 +601,21 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             decl("check_downloads", "Checks Downloads, Images and Videos on the phone to verify whether a file was actually downloaded recently. Always call this after tapping Download/Save before claiming a download succeeded.", "sinceSeconds" to "Look back this many seconds (default 120)", "query" to "Optional filename word to match"),
             decl("read_screen", "Returns a fresh, settled copy of what is on screen. The screen is already attached to every tool result, so call this only when you have just done nothing else and need to re-check."),
             decl("end_session", "Ends the live session when the user says stop or goodbye."),
+            decl("window_manage", "Controls split screen, floating freeform windows, swapping/shifting top & bottom apps, replacing an app in its split slot, opening an app in the bottom split, and saving/reopening split app pairs.",
+                "action" to "One of: open_split, save_split, open_saved_split, list_splits, delete_split, open_floating, open_bottom, swap, shift, replace, status.",
+                "app1" to "Primary app name (for open_split/save_split: top app; for open_floating/open_bottom/shift: target app; for replace: existing app to replace).",
+                "app2" to "Secondary app name (for open_split/save_split: bottom app; for replace: new replacement app).",
+                "position" to "Optional slot: 'top' (above) or 'bottom' (below) for shift/replace.",
+                "name" to "Optional pair name for save_split / open_saved_split / delete_split (e.g. 'study mode').",
+                required = listOf("action")),
+            decl("switch_mode", "Switches the active Live voice mode between Gemini Live (intelligence/cloud) and Local (fastest offline mode), restarting the session immediately.",
+                "mode" to "Target mode: 'cloud' (Gemini Live / intelligence mode) or 'local' (fastest local mode).",
+                required = listOf("mode")),
+            decl("vani_settings", "Reads or changes any Vani app setting immediately. Use action='list' to inspect all current settings, 'get' for one key, or 'set' to update a key.",
+                "action" to "'list', 'get', or 'set'.",
+                "key" to "Setting key: liveEngine, localOffline, localSpeak, voiceOutput, silenceSec, vaniFirst, autoReadScreen, askBeforeSend, autoSaveTasks, autoPinPay, confirmRisky, turboSteps, floatingButton, wakeEnabled, wakeEngine, volumeDoubleDown, volumeUpDown, searchBrowser, accent, overlayOpacity, overlayBg, overlayText, overlayRadius, overlayOrb, overlayOutline, model, liveModel.",
+                "value" to "New value when action='set' (e.g. 'true', 'false', 'cloud', 'local', 'speaker', 'earpiece', '#38BDF8', '0.8').",
+                required = listOf("action")),
             decl("task_start", "Call at the start of every new task so every step that works is remembered, even after the session ends.",
                 "goal" to "What the user wants, in a few words", "contact" to "Who the task is for, if anyone (for example the person being messaged)", required = listOf("goal")),
             decl("save_skill", "Save the task just done as an action. Call it IMMEDIATELY when the user asks to save it. Leave name empty if they have not named it yet: it is saved as a draft, then ask for a name and call rename_skill.",
@@ -1375,6 +1491,29 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     "Bare 10 digit numbers are now treated as +$cd numbers."
                 }
                 "end_session" -> { desc = "End session"; scope.launch { delay(2500); finish(null) }; "Ending the session." }
+                    "window_manage" -> {
+                        val act = s("action").trim()
+                        val a1 = s("app1").trim()
+                        val a2 = s("app2").trim()
+                        val pos = s("position").trim()
+                        val nm = s("name").trim()
+                        desc = "Window: $act" + (if (a1.isNotBlank()) " $a1" else "") + (if (a2.isNotBlank()) " / $a2" else "")
+                        com.vani.app.executor.WindowOps.handle(app, act, a1, a2, pos, nm)
+                    }
+                    "switch_mode" -> {
+                        val raw = s("mode").lowercase()
+                        val target = if (raw.contains("local") || raw.contains("fast") || raw.contains("offline")) "local" else "cloud"
+                        desc = if (target == "local") "Switch to Fastest (Local)" else "Switch to Gemini Live"
+                        switchEngine(target)
+                        if (target == "local") "Switching to fastest local mode." else "Switching to Gemini intelligence mode."
+                    }
+                    "vani_settings" -> {
+                        val act = s("action").lowercase().ifBlank { "list" }
+                        val key = s("key").trim()
+                        val value = s("value").trim()
+                        desc = if (act == "set" && key.isNotBlank()) "Setting: $key=$value" else "Vani settings ($act)"
+                        handleVaniSetting(act, key, value)
+                    }
                 else -> throw StepFailure("Unknown tool $name")
             }
             Guards.Honesty.finalize(note).let { (okFinal, textFinal) -> Res(okFinal, textFinal, desc) }   // every result starts with VERIFIED / UNCONFIRMED / FAILED; only a clean one is ok=true

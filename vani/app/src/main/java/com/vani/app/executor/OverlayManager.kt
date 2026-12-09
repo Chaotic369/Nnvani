@@ -156,7 +156,7 @@ class OverlayManager(private val ctx: Context) {
         val c = svc ?: ctx
         val dm = ctx.resources.displayMetrics
         val pad = dp(8); val big = dp(190); val small = dp(style.orb) * 3 / 4; val endX = dp(10); val endY = dp(84)
-        val orb = OrbView(c)
+        val orb = OrbView(c).apply { liveActive = true }
         val acc = runCatching { Color.parseColor(VaniApp.get(ctx).latestPrefs.accent) }.getOrDefault(Color.parseColor("#E879F9"))
         val accDark = androidx.core.graphics.ColorUtils.blendARGB(acc, Color.BLACK, 0.45f)
         val accHi = androidx.core.graphics.ColorUtils.blendARGB(acc, Color.WHITE, 0.25f)
@@ -313,10 +313,12 @@ class OverlayManager(private val ctx: Context) {
     }
     /** 0 connecting / idle, 1 listening, 2 speaking, 3 working. */
     fun setLiveMode(m: Int) {
+        LiveStatus.mode.value = m
         liveOrb?.mode = m
         main.post { if (m == ORB_SPEAKING && liveView != null) showEdgeGlow() else hideEdgeGlow() }
     }
     private var edgeGlow: View? = null
+    private var edgeGlowAnim: android.animation.ObjectAnimator? = null
         private val passCount = java.util.concurrent.atomic.AtomicInteger(0)
         private val hideCount = java.util.concurrent.atomic.AtomicInteger(0)
         private val savedVis = HashMap<View, Int>()
@@ -366,11 +368,21 @@ class OverlayManager(private val ctx: Context) {
             if (svc != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT
         )
-        if (runCatching { wm()?.addView(v, glp) }.isSuccess) { edgeGlow = v; v.animate().alpha(1f).setDuration(250).start() }
+        if (runCatching { wm()?.addView(v, glp) }.isSuccess) {
+            edgeGlow = v
+            edgeGlowAnim?.cancel()
+            edgeGlowAnim = android.animation.ObjectAnimator.ofFloat(v, "alpha", 0.45f, 1f).apply {
+                duration = 1100L
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                start()
+            }
+        }
     }
     private fun hideEdgeGlow() {
         val v = edgeGlow ?: return
         edgeGlow = null
+        edgeGlowAnim?.cancel(); edgeGlowAnim = null
         v.animate().cancel()
         runCatching { wm()?.removeView(v) }
     }
@@ -386,7 +398,7 @@ class OverlayManager(private val ctx: Context) {
     /** Audio level 0..1 from the microphone or Vani's voice, any thread. */
     fun pushLiveLevel(l: Float) { liveOrb?.push(l) }
     private fun removeLiveNow() { hideEdgeGlow(); removeDragTarget(); liveView?.let { v -> v.animate().cancel(); runCatching { wm()?.removeView(v) } }; liveView = null; liveText = null; liveOrb = null; liveCap = null }
-    fun hideLive() { LiveStatus.text.value = ""; hideLiveView() }
+    fun hideLive() { LiveStatus.text.value = ""; LiveStatus.mode.value = 0; hideLiveView() }
 
     private fun hideLiveView() = main.post {
         val v = liveView ?: return@post
@@ -408,4 +420,5 @@ class OverlayManager(private val ctx: Context) {
 /** The live status line as a flow, so the page can show progress while Vani works or loads (see MainActivity). */
 object LiveStatus {
     val text = kotlinx.coroutines.flow.MutableStateFlow("")
+    val mode = kotlinx.coroutines.flow.MutableStateFlow(0)
 }
