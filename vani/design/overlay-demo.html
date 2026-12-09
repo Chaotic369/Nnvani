@@ -177,7 +177,7 @@ if(ACT.type=='stopwatch')s=Math.floor((n-ACT.start)/1000);else s=Math.ceil((ACT.
 return aFmt(s)}
 function actPaint(){
 if(!ACT){orb.style.display='';amic.style.display='none';return}
-orb.style.display='none';amic.style.display='block';amic.style.width=26*K+'px';amic.style.height=32*K+'px';amic.setAttribute('stroke',V('acc'));
+orb.style.display='none';amic.style.display='none';amic.style.width=26*K+'px';amic.style.height=32*K+'px';amic.setAttribute('stroke',V('acc'));
 cap.style.opacity=1;cap.style.display='';
 $('txt').innerHTML='<b class="ared'+(ACT.done?' dn':'')+'" style="font-size:'+(30*K).toFixed(1)+'px">'+actText()+'</b>'}
 function actTick(){if(!ACT)return;var n=Date.now();
