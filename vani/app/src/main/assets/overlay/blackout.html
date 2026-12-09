@@ -85,7 +85,9 @@ function black(on,x,y){if(on){wp={x:x,y:y};place();$('dim').style.setProperty('-
 function place(){w.style.left=wp.x+'px';w.style.top=wp.y+'px'}
 function small(){wp={x:0,y:0};place()}
 function ai(ms){clearTimeout(aiT);B.classList.toggle('ai',ms>0||aiHold);if(ms>0)uiShow(false);if(ms)aiT=setTimeout(function(){if(!aiHold)B.classList.remove('ai')},ms)}
-function aiOn(on){aiHold=on;clearTimeout(aiT);B.classList.toggle('ai',on);if(on)uiShow(false)}
+function aiOn(on){aiHold=on;clearTimeout(aiT);if(on){B.classList.add('ai');uiShow(false)}else aiT=setTimeout(function(){if(!aiHold)B.classList.remove('ai')},1500)}
+function aiOff(){aiHold=false;clearTimeout(aiT);B.classList.remove('ai')}
+function aiPing(){if(aiHold)return;if(!B.classList.contains('ai'))uiShow(false);B.classList.add('ai');clearTimeout(aiT);aiT=setTimeout(function(){if(!aiHold)B.classList.remove('ai')},1800)}
 function act(a){if(a=='stop')N.stop();if(!T)return;
 if(a=='pause'){if(T.paused){T.from+=Date.now()-T.paused;T.paused=0}else T.paused=Date.now()}
 if(a=='restart'){T.from=Date.now();T.done=0;if(T.paused)T.paused=T.from}

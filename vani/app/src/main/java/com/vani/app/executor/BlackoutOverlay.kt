@@ -59,7 +59,24 @@ object BlackoutOverlay {
 
     fun cancel(): Boolean { if (!active) return false; close(); return true }
 
-        /** Listening or speaking: edge glow pulses, orb forms and the timer fades out (blackout only). */
+        private var lastPing = 0L
+
+            /** Mic or voice level 0..1: while someone is making sound, the orb and glow show; they fade out when it goes quiet. */
+            fun level(l: Float) {
+                if (!active || !black || l < 0.08f) return
+                val n = System.currentTimeMillis()
+                if (n - lastPing < 250) return
+                lastPing = n
+                run("aiPing()")
+            }
+
+            /** Vani speaking holds the edge glow and orb; any other state lets them fade out (blackout only). */
+            fun speaking(on: Boolean) {
+                if (!active) return
+                run("aiOn($on)")
+            }
+
+            /** Legacy hook, no longer called; speaking() and level() are used instead. */
         fun mode(m: Int) {
             if (!active) return
             run("aiOn(${m == OverlayManager.ORB_LISTENING || m == OverlayManager
@@ -67,7 +84,7 @@ object BlackoutOverlay {
     /** Live-mode status text drives the glow and orb in blackout. */
     fun ai(text: String) {
             if (!active) return
-            if (text.startsWith("▶") && black) { run("aiOn(false)"); main.post { setBlack(false) }; return }
+            if (text.startsWith("▶") && black) { run("aiOff()"); main.post { setBlack(false) }; return }
             val ms = when {
             text.isBlank() -> 0
             text.startsWith("Vani:") -> maxOf(2500, text.length * 65)

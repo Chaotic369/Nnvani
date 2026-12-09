@@ -318,7 +318,7 @@ class OverlayManager(private val ctx: Context) {
     }
     /** 0 connecting / idle, 1 listening, 2 speaking, 3 working. */
     fun setLiveMode(m: Int) {
-        liveOrb?.mode = m
+        liveOrb?.mode = m; BlackoutOverlay.speaking(m == ORB_SPEAKING)
         main.post { if (m == ORB_SPEAKING && liveView != null && !BlackoutOverlay.black) showEdgeGlow() else hideEdgeGlow() }
     }
     private var edgeGlow: View? = null
@@ -389,7 +389,7 @@ class OverlayManager(private val ctx: Context) {
             if (edgeGlow != null) edgeGlow?.background = EdgeGlowDrawable(c, dp(70).toFloat())
         }
     /** Audio level 0..1 from the microphone or Vani's voice, any thread. */
-    fun pushLiveLevel(l: Float) { liveOrb?.push(l) }
+    fun pushLiveLevel(l: Float) { liveOrb?.push(l); BlackoutOverlay.level(l) }
     private fun removeLiveNow() { hideEdgeGlow(); removeDragTarget(); liveView?.let { v -> v.animate().cancel(); runCatching { wm()?.removeView(v) } }; liveView = null; liveText = null; liveOrb = null; liveCap = null }
     fun hideLive() { LiveStatus.text.value = ""; BlackoutOverlay.ai(""); hideLiveView() }
 
