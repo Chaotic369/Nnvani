@@ -34,7 +34,7 @@ button{font:inherit;font-size:12px;padding:5px 12px;border-radius:999px;border:1
 button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-color:var(--ac)}
 .full{grid-column:1/-1}
 #amic{display:none;flex:none;cursor:pointer}
-.ared{color:#ff453a;background:#3a0d0d;padding:2px 8px;border-radius:8px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ared{color:#ff453a;background:#3a0d0d;padding:4px 14px;border-radius:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ared.dn{background:#ff453a;color:#fff}
 </style></head><body>
 <h1>Vani overlay designer</h1>
@@ -172,14 +172,14 @@ amic.innerHTML='<g fill="none" stroke-width="2" stroke-linecap="round"><rect x="
 row.insertBefore(amic,cap);
 function aFmt(s){s=Math.max(0,s);var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;function p(n){return n<10?'0'+n:''+n}return(h?h+':'+p(m):m)+':'+p(x)}
 function actText(){var n=Date.now(),s;
-if(ACT.done)return ACT.label+' done';
+if(ACT.done)return 'Done';
 if(ACT.type=='stopwatch')s=Math.floor((n-ACT.start)/1000);else s=Math.ceil((ACT.end-n)/1000);
-return ACT.label+' '+aFmt(s)}
+return aFmt(s)}
 function actPaint(){
 if(!ACT){orb.style.display='';amic.style.display='none';return}
-orb.style.display='none';amic.style.display='block';amic.style.width=16*K+'px';amic.style.height=20*K+'px';amic.setAttribute('stroke',V('acc'));
+orb.style.display='none';amic.style.display='block';amic.style.width=26*K+'px';amic.style.height=32*K+'px';amic.setAttribute('stroke',V('acc'));
 cap.style.opacity=1;cap.style.display='';
-$('txt').innerHTML='<b class="ared'+(ACT.done?' dn':'')+'">'+actText()+'</b>'}
+$('txt').innerHTML='<b class="ared'+(ACT.done?' dn':'')+'" style="font-size:'+(30*K).toFixed(1)+'px">'+actText()+'</b>'}
 function actTick(){if(!ACT)return;var n=Date.now();
 if(!ACT.done&&ACT.type!='stopwatch'&&n>=ACT.end){ACT.done=1;ACT.doneAt=n}
 if(ACT.done&&n-ACT.doneAt>2500){ACT=null;render();return}
