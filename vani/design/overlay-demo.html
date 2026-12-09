@@ -104,7 +104,7 @@ function a2(h,p){return h+Math.round(p/100*255).toString(16).padStart(2,'0')}
 function and(h,p){return'#'+Math.round(p/100*255).toString(16).padStart(2,'0').toUpperCase()+h.slice(1).toUpperCase()}
 function layout(){K=ph.clientWidth/360;var s=+V('size');
 orb.style.width=orb.style.height=s*.75*K+'px';
-var cw=Math.min(360-s*.75-10-14,+V('w'));cap.style.width=ACT?'auto':cw*K+'px';cap.style.marginLeft=4*K+'px';
+var cw=Math.min(360-s*.75-10-14,+V('w'));cap.style.width=ACT?'auto':cw*K+'px';cap.style.marginLeft=ACT?'0':4*K+'px';row.style.flexDirection=ACT?'column':'';row.style.alignItems=ACT?'center':'';
 row.style.left=pos.x*K+'px';row.style.top=pos.y*K+'px';
 row.style.isolation='isolate';row.style.margin=0;row.style.boxShadow='none';row.style.background='rgba(0,0,0,'+(V('op')/100)+')';row.style.borderRadius=(V('co')=='0'?0:24*K)+'px';row.style.padding=8*K+'px';
 var vg=row.querySelector('.vg');if(!vg){vg=document.createElement('div');vg.className='vg';vg.style.cssText='position:absolute;z-index:-1;pointer-events:none;background:rgba(0,0,0,.72);border-radius:0';row.insertBefore(vg,row.firstChild)}
@@ -171,8 +171,8 @@ var amic=document.createElementNS(NS,'svg');amic.id='amic';amic.setAttribute('vi
 amic.innerHTML='<g fill="none" stroke-width="2" stroke-linecap="round"><rect x="47.5" y="41.67" width="5" height="10" rx="2.5"/><path d="M44.17 48.33V50A5.83 5.83 0 0 0 55.83 50V48.33M50 55.83V58.33"/></g>';
 row.insertBefore(amic,cap);
 var actl=document.createElement('div');
-actl.style.cssText='display:none;align-items:center;pointer-events:auto';
-actl.innerHTML=['Pause','Restart','Cancel'].map(function(n){return'<button type="button" aria-label="'+n+'" style="background:none;border:0;margin:0;padding:0;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path/></svg></button>'}).join('');
+actl.style.cssText='display:none;align-items:center;justify-content:center;overflow:hidden;pointer-events:auto;max-width:0;max-height:0;opacity:0;visibility:hidden;transition:max-width .25s,max-height .25s,opacity .25s,visibility .25s';
+actl.innerHTML=['Pause','Restart','Cancel','Blackout'].map(function(n){return'<button type="button" aria-label="'+n+'" style="background:none;border:0;margin:0;padding:0;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path/></svg></button>'}).join('');
 row.appendChild(actl);
 var ab=actl.querySelectorAll('button');
 ab[1].querySelector('path').setAttribute('d','M4 12a8 8 0 1 0 2.3-5.6M4 4v5h5');
@@ -184,17 +184,27 @@ ab[1].addEventListener('click',function(){if(!ACT)return;var n=Date.now();
 ACT.start=n;ACT.end=n+ACT.len;ACT.done=0;if(ACT.paused)ACT.paused=n;
 actPaint()});
 ab[2].addEventListener('click',function(){actCancel()});
+ab[3].querySelector('path').setAttribute('d','M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z');
+var dim=document.createElement('div');
+dim.style.cssText='position:absolute;inset:0;background:#000;z-index:50;display:none';
+ph.appendChild(dim);row.style.zIndex=51;
+ab[3].addEventListener('click',function(){if(!ACT)return;ACT.black=!ACT.black;actPaint()});
+actl.addEventListener('transitionend',function(){pos.x=Math.max(0,Math.min(pos.x,360-row.offsetWidth/K));pos.y=Math.max(0,Math.min(pos.y,(ph.clientHeight-row.offsetHeight)/K));layout()});
 function aFmt(ms,cs){ms=Math.max(0,Math.floor(ms));if(!cs)ms=Math.ceil(ms/1000)*1000;var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,r=Math.floor(ms%1000/10);function p(n){return n<10?'0'+n:''+n}return(h?h+':'+p(m):m)+':'+p(x)+(cs?'.'+p(r):'')}
 function actText(){var n=ACT.paused||Date.now(),s;
 if(ACT.done)return 'Done';
 if(ACT.type=='stopwatch')s=n-ACT.start;else s=ACT.end-n;
 return aFmt(s,ACT.type=='stopwatch')}
 function actPaint(){
-if(!ACT){orb.style.display='';amic.style.display='none';actl.style.display='none';return}
+if(!ACT){orb.style.display='';amic.style.display='none';actl.style.display='none';actl.style.maxWidth=actl.style.maxHeight=actl.style.opacity='0';actl.style.visibility='hidden';dim.style.display='none';return}
 orb.style.display='none';amic.style.display='none';amic.style.width=26*K+'px';amic.style.height=32*K+'px';amic.setAttribute('stroke',V('acc'));
 cap.style.opacity=1;cap.style.display='';
-actl.style.display=ACT.ui?'flex':'none';actl.style.color=V('acc');actl.style.gap=4*K+'px';
-ab.forEach(function(b){b.style.width=b.style.height=32*K+'px';var g=b.firstChild;g.style.width=g.style.height=20*K+'px'});
+actl.style.display='flex';actl.style.color=V('acc');actl.style.gap=4*K+'px';
+var nb=ACT.type=='deadline'?2:ACT.done?3:4;
+actl.style.maxWidth=ACT.ui?(nb*36-4)*K+'px':'0';actl.style.maxHeight=ACT.ui?32*K+'px':'0';
+actl.style.opacity=ACT.ui?'1':'0';actl.style.visibility=ACT.ui?'visible':'hidden';
+dim.style.display=ACT.black?'block':'none';ab[3].setAttribute('aria-pressed',!!ACT.black);
+ab.forEach(function(b){b.style.flex='none';b.style.width=b.style.height=32*K+'px';var g=b.firstChild;g.style.width=g.style.height=20*K+'px'});
 ab[0].style.display=ACT.type=='deadline'||ACT.done?'none':'flex';
 ab[1].style.display=ACT.type=='deadline'?'none':'flex';
 ab[0].setAttribute('aria-label',ACT.paused?'Resume':'Pause');
@@ -231,7 +241,7 @@ cap.addEventListener('pointermove',function(e){if(!adrag||!ACT)return;
 var mx=Math.max(0,360-row.offsetWidth/K),my=Math.max(0,430/K-row.offsetHeight/K);
 pos.x=Math.max(0,Math.min(mx,adrag.ox+(e.clientX-adrag.x)/K));pos.y=Math.max(0,Math.min(my,adrag.oy+(e.clientY-adrag.y)/K));layout()});
 cap.addEventListener('pointerup',function(e){
-if(adrag&&ACT&&Math.hypot(e.clientX-adrag.x,e.clientY-adrag.y)<6){ACT.ui=!ACT.ui;actPaint();pos.x=Math.max(0,Math.min(pos.x,360-row.offsetWidth/K));layout()}
+if(adrag&&ACT&&Math.hypot(e.clientX-adrag.x,e.clientY-adrag.y)<6){ACT.ui=!ACT.ui;actPaint()}
 adrag=null});
 cap.addEventListener('pointercancel',function(){adrag=null});
 setInterval(actTick,40);
