@@ -42,7 +42,7 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 <div id="tgt">✕</div><div id="toast">Session ended</div></div>
 
 <div class="card"><h2>Overlay</h2><div class="g">
-<label class="full">Background opacity <b id="o_op">80</b>%<input type="range" id="op" min="0" max="100" step="5" value="80"></label>
+<label class="full">Background opacity <b id="o_op">100</b>%<input type="range" id="op" min="0" max="100" step="5" value="100"></label>
 <label>Corners<select id="co"><option value="24" selected>Round</option><option value="0">Pixel</option></select></label>
 <label>Accent<input type="color" id="acc" value="#e879f9"></label>
 <label class="full">Caption width <b id="o_w">180</b> dp<input type="range" id="w" min="120" max="260" step="5" value="180"></label>
@@ -53,7 +53,7 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 <label class="full">Wallpaper link<input type="text" id="wurl" placeholder="Paste an image link"></label>
 <label>Wallpaper file<input type="file" id="wfile" accept="image/*"></label>
 <label>State<select id="mode"><option value="0">Idle</option><option value="1">Listening</option><option value="2" selected>Speaking</option><option value="3">Working</option></select></label>
-</div><input type="hidden" id="msg" value="Vani: I have saved the recommended video to your playlist.">
+</div><input type="hidden" id="msg" value="Live · speak now">
 <button id="wclear">Remove wallpaper</button></div>
 
 
@@ -100,7 +100,7 @@ $('rings').setAttribute('stroke',V('acc'));$('rings').setAttribute('stroke-width
 $('mic').setAttribute('stroke',V('acc'));$('bars').setAttribute('fill',V('acc'));
 cap.style.background='none';cap.style.border='0';
 cap.style.color='#f8f5ff';cap.style.fontSize=14.5*.85*K+'px';cap.style.lineHeight='1.35';cap.style.letterSpacing='.01em';
-cap.style.padding=12*K+'px '+18*K+'px';cap.style.fontWeight='700';
+cap.style.padding=6*K+'px '+10*K+'px';cap.style.fontWeight='700';
 cap.style.opacity=hidden?0:1;
 var m=V('msg'),h='',mm=m.match(/^(You:|Vani:)(.*)$/);
 if(mm){h='<b style="color:'+(mm[1]=='You:'?'#ffc857':lt(V('acc')))+'">'+mm[1]+'</b>';m=mm[2]}
