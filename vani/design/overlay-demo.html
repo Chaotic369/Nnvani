@@ -248,10 +248,10 @@ orb.style.display='none';amic.style.display='none';amic.style.width=26*K+'px';am
 cap.style.opacity=1;cap.style.display='';
 actl.style.display='flex';actl.style.color='#fff';actl.style.gap=4*K+'px';
 var nb=ACT.type=='deadline'?2:ACT.done?3:4;
-actl.style.maxWidth=ACT.ui?(nb*36-4)*K+'px':'0';actl.style.maxHeight=ACT.ui?32*K+'px':'0';
+actl.style.maxWidth=ACT.ui?(nb*30-4)*K+'px':'0';actl.style.maxHeight=ACT.ui?26*K+'px':'0';
 actl.style.opacity=ACT.ui?'1':'0';actl.style.visibility=ACT.ui?'visible':'hidden';
 dim.style.display=ACT.black?'block':'none';ab[3].setAttribute('aria-pressed',!!ACT.black);
-ab.forEach(function(b){b.style.flex='none';b.style.width=b.style.height=32*K+'px';var g=b.firstChild;g.style.width=g.style.height=20*K+'px'});
+ab.forEach(function(b){b.style.flex='none';b.style.width=b.style.height=26*K+'px';var g=b.firstChild;g.style.width=g.style.height=14*K+'px'});
 ab[0].style.display=ACT.type=='deadline'||ACT.done?'none':'flex';
 ab[1].style.display=ACT.type=='deadline'?'none':'flex';
 ab[0].setAttribute('aria-label',ACT.paused?'Resume':'Pause');
