@@ -174,7 +174,7 @@ var amic=document.createElementNS(NS,'svg');amic.id='amic';amic.setAttribute('vi
 amic.innerHTML='<g fill="none" stroke-width="2" stroke-linecap="round"><rect x="47.5" y="41.67" width="5" height="10" rx="2.5"/><path d="M44.17 48.33V50A5.83 5.83 0 0 0 55.83 50V48.33M50 55.83V58.33"/></g>';
 row.insertBefore(amic,cap);
 var actl=document.createElement('div');
-actl.style.cssText='display:none;align-items:center;justify-content:center;overflow:hidden;pointer-events:auto;max-width:0;max-height:0;opacity:0;visibility:hidden;transition:max-width .25s,max-height .25s,opacity .25s,visibility .25s';
+actl.style.cssText='display:none;align-items:center;justify-content:center;overflow:hidden;pointer-events:auto;max-width:0;max-height:0;opacity:0;visibility:hidden;transition:max-width .6s ease-in-out,max-height .6s ease-in-out,opacity .6s ease-in-out,visibility .6s';
 actl.innerHTML=['Pause','Restart','Cancel','Blackout'].map(function(n){return'<button type="button" aria-label="'+n+'" style="background:none;border:0;margin:0;padding:0;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path/></svg></button>'}).join('');
 row.appendChild(actl);
 var ab=actl.querySelectorAll('button');
