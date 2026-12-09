@@ -34,8 +34,8 @@ button{font:inherit;font-size:12px;padding:5px 12px;border-radius:999px;border:1
 button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-color:var(--ac)}
 .full{grid-column:1/-1}
 #amic{display:none;flex:none;cursor:pointer}
-.ared{color:#ff453a;padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.ared.dn{color:#ff453a}
+.ared{color:var(--time,#ff453a);padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ared.dn{color:var(--time,#ff453a)}
 </style></head><body>
 <h1>Vani overlay designer</h1>
 <p class="s">Drag the orb, tap it to hide the caption, drop it on the ✕ to close. Tune below, then copy the values.</p>
@@ -48,6 +48,9 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 <label class="full">Background opacity <b id="o_op">80</b>%<input type="range" id="op" min="0" max="100" step="5" value="80"></label>
 <label>Corners<select id="co"><option value="24" selected>Round</option><option value="0">Pixel</option></select></label>
 <label>Accent<input type="color" id="acc" value="#e879f9"></label>
+<label>Time color<input type="color" id="ctime" value="#ff453a"></label>
+<label>Caption color<input type="color" id="ccap" value="#f8f5ff"></label>
+<label>Note color<input type="color" id="cnote" value="#ffffff"></label>
 <label class="full">Caption width <b id="o_w">180</b> dp<input type="range" id="w" min="120" max="260" step="5" value="180"></label>
 <label class="full">Orb size <b id="o_size">66</b> dp<input type="range" id="size" min="44" max="100" step="2" value="66"></label>
 </div></div>
@@ -117,7 +120,7 @@ $('rings').setAttribute('stroke',V('acc'));$('rings').setAttribute('stroke-width
 
 $('mic').setAttribute('stroke',V('acc'));$('bars').setAttribute('fill',V('acc'));
 cap.style.background='none';cap.style.border='0';
-cap.style.color='#f8f5ff';cap.style.fontSize=14.5*.85*K+'px';cap.style.lineHeight='1.35';cap.style.letterSpacing='.01em';
+cap.style.color=V('ccap');ph.style.setProperty('--time',V('ctime'));if(nta)note.style.color=nta.style.color=V('cnote');cap.style.fontSize=14.5*.85*K+'px';cap.style.lineHeight='1.35';cap.style.letterSpacing='.01em';
 cap.style.padding=12*K+'px '+18*K+'px';cap.style.fontWeight='700';
 cap.style.opacity=hidden?0:1;cap.style.display=hidden?'none':'';
 var m=V('msg'),h='',mm=m.match(/^(You:|Vani:)(.*)$/);
@@ -129,7 +132,7 @@ actPaint();
 setWall(V('wurl').trim()||WALL);
 layout();code()}
 function code(){
-$('out').value='// Settings > Overlay\noverlayOpacity = '+V('op')+'\noverlayRadius = '+V('co')+'  // '+(V('co')=='0'?'Pixel':'Round')+'\noverlayWidth = '+V('w')+'\noverlayOrb = '+V('size')+'\naccent = "'+V('acc').toUpperCase()+'"'}
+$('out').value='// Settings > Overlay\noverlayOpacity = '+V('op')+'\noverlayRadius = '+V('co')+'  // '+(V('co')=='0'?'Pixel':'Round')+'\noverlayWidth = '+V('w')+'\noverlayOrb = '+V('size')+'\naccent = "'+V('acc').toUpperCase()+'"\ntimeColor = "'+V('ctime').toUpperCase()+'"\ncaptionColor = "'+V('ccap').toUpperCase()+'"\nnoteColor = "'+V('cnote').toUpperCase()+'"'}
 function frame(n){var dt=Math.min(.05,(n-(last||n))/1000);last=n;t+=dt;var m=+V('mode');
 speed+=([1,4,3,6][m]-speed)*Math.min(1,dt*2);spin+=dt*speed;
 $('ga').setAttribute('transform','rotate('+(spin*3).toFixed(2)+' 50 50)');
@@ -288,12 +291,13 @@ var adrag=null;cap.style.touchAction='none';
 cap.addEventListener('pointerdown',function(e){if(!ACT)return;try{cap.setPointerCapture(e.pointerId)}catch(x){}adrag={x:e.clientX,y:e.clientY,ox:pos.x,oy:pos.y}});
 cap.addEventListener('pointermove',function(e){if(!adrag||!ACT)return;
 var mx=Math.max(0,360-row.offsetWidth/K),my=Math.max(0,430/K-row.offsetHeight/K);
-var px=pos.x,py=pos.y;
-pos.x=Math.max(0,Math.min(mx,adrag.ox+(e.clientX-adrag.x)/K));pos.y=Math.max(0,Math.min(my,adrag.oy+(e.clientY-adrag.y)/K));slosh=Math.min(12,slosh+Math.hypot(pos.x-px,pos.y-py)*.3);layout()});
+pos.x=Math.max(0,Math.min(mx,adrag.ox+(e.clientX-adrag.x)/K));pos.y=Math.max(0,Math.min(my,adrag.oy+(e.clientY-adrag.y)/K));layout()});
 cap.addEventListener('pointerup',function(e){
 if(adrag&&ACT&&Math.hypot(e.clientX-adrag.x,e.clientY-adrag.y)<6){ACT.ui=!ACT.ui;actPaint()}
 adrag=null});
 cap.addEventListener('pointercancel',function(){adrag=null});
+['ctime','ccap','cnote'].forEach(function(k){$(k).addEventListener('input',render)});
+$('reset').addEventListener('click',function(){['ctime','ccap','cnote'].forEach(function(k){$(k).value=$(k).defaultValue});render()});
 setInterval(actTick,40);
 render();requestAnimationFrame(frame);
 </script></body></html>
