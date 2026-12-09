@@ -33,6 +33,9 @@ textarea{font:11px/1.4 ui-monospace,Menlo,monospace;height:110px;resize:vertical
 button{font:inherit;font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid var(--bd);background:#2a2142;color:var(--tx);cursor:pointer;margin:4px 4px 0 0}
 button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-color:var(--ac)}
 .full{grid-column:1/-1}
+#amic{display:none;flex:none;cursor:pointer}
+.ared{color:#ff453a;background:#3a0d0d;padding:2px 8px;border-radius:8px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ared.dn{background:#ff453a;color:#fff}
 </style></head><body>
 <h1>Vani overlay designer</h1>
 <p class="s">Drag the orb, tap it to hide the caption, drop it on the ✕ to close. Tune below, then copy the values.</p>
@@ -59,6 +62,12 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 
 
 
+
+<div class="card"><h2>Activity</h2>
+<input type="text" id="acmd" value="set timer 2 minutes" placeholder="timer 2 minutes / stopwatch / deadline 6:30 pm / cancel">
+<button class="p" id="arun">Run command</button><button id="acancel">Cancel</button>
+<button data-c="timer 2 minutes">Timer 2 min</button><button data-c="stopwatch">Stopwatch</button><button data-c="deadline 6:30 pm">Deadline 6:30 pm</button>
+<p class="s">While one runs, only the small mic shows. Tap the mic or say cancel to revoke.</p></div>
 
 <div class="card"><h2>Values</h2>
 <textarea id="out" readonly aria-label="Kotlin snippet"></textarea>
@@ -116,6 +125,7 @@ if(mm){h='<b style="color:'+(mm[1]=='You:'?'#ffc857':lt(V('acc')))+'">'+mm[1]+'<
 $('txt').innerHTML=h+m.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});
 if(mm)$('txt').innerHTML=h+m.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});
 $('tgt').style.background=a2('#5b21b6',90);$('tgt').style.border=(2*K)+'px solid #e9d5ffcc';
+actPaint();
 setWall(V('wurl').trim()||WALL);
 layout();code()}
 function code(){
@@ -156,5 +166,17 @@ try{var r=new FileReader();r.onload=function(){try{WALL=String(r.result);WBAD=''
 $('wclear').addEventListener('click',function(){WALL='';WBAD='';$('wurl').value='';$('wfile').value='';saveWall();render()});
 $('wurl').addEventListener('change',function(){WBAD='';saveWall()});
 try{var sv=JSON.parse(localStorage.getItem('vaniWall')||'null');if(sv){WALL=sv.f||'';$('wurl').value=sv.u||''}}catch(e){}
-render();requestAnimationFrame(frame);
+var ACT=null;
+var amic=document.createElementNS(NS,'svg');amic.id='amic';amic.setAttribute('viewBox','40 38 20 24');
+amic.innerHTML='<g fill="none" stroke-width="2" stroke-linecap="round"><rect x="47.5" y="41.67" width="5" height="10" rx="2.5"/><path d="M44.17 48.33V50A5.83 5.83 0 0 0 55.83 50V48.33M50 55.83V58.33"/></g>';
+row.insertBefore(amic,cap);
+function aFmt(s){s=Math.max(0,s);var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;function p(n){return n<10?'0'+n:''+n}return(h?h+':'+p(m):m)+':'+p(x)}
+function actText(){var n=Date.now(),s;
+if(ACT.done)return ACT.label+' done';
+if(ACT.type=='stopwatch')s=Math.floor((n-ACT.start)/1000);else s=Math.ceil((ACT.end-n)/1000);
+return ACT.label+' '+aFmt(s)}
+function actPaint(){
+if(!ACT){orb.style.display='';amic.style.display='none';return}
+orb.style.display='none';amic.style.display='block';amic.style.width=16*K+'px';amic.style.height=20*K+'px';amic.setAttribute('stroke',V('acc'));
+cap.style.opacity=1;cap.style
 </script></body></html>
