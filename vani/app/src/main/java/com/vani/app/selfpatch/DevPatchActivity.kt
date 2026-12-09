@@ -148,9 +148,12 @@ class DevPatchActivity : Activity() {
         loadLivePreview()
         refreshStatus()
 
-        if (updater.isConfigured() && engine.isWorkspaceEmpty()) {
-            doSyncFromGitHub()
-        }
+        val newBuild = uiPrefs.getInt("seen_vc", 0) != BuildConfig.VERSION_CODE
+                if (newBuild) uiPrefs.edit().putInt("seen_vc", BuildConfig.VERSION_CODE).apply()
+                // A freshly installed APK can be newer than the workspace copy synced earlier, and that old copy would be shown instead of the page baked into the APK. Re-sync once per new build (never while edits are staged).
+                if (updater.isConfigured() && (engine.isWorkspaceEmpty() || (newBuild && engine.getDirtyFiles().isEmpty()))) {
+                    doSyncFromGitHub()
+                }
     }
 
     override fun onResume() {
