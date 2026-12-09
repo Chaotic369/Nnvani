@@ -164,9 +164,10 @@ class OverlayManager(private val ctx: Context) {
         val capW = minOf(dm.widthPixels - small - endX - dp(14) - pad, dp(180))
         val tv = TextView(c).apply {
             text = "Connecting…"; setTextColor(Color.parseColor("#F8F5FF")); textSize = style.text * 0.85f; maxLines = 8
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                        setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), 0x99000000.toInt())
             ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.25f); letterSpacing = 0.01f; includeFontPadding = false
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         val cap = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; alpha = 0f
@@ -306,10 +307,12 @@ class OverlayManager(private val ctx: Context) {
         val tv = liveText ?: return@post
         val you = text.startsWith("You:"); val vani = text.startsWith("Vani:")
         if (you || vani) {
-            val n = if (you) 4 else 5
-            val sp = android.text.SpannableString(text)
-            sp.setSpan(android.text.style.ForegroundColorSpan(if (you) Color.parseColor("#FFC857") else accentLight), 0, n, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, n, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val who = if (you) "YOU" else "VANI"
+                        val n = who.length
+                        val sp = android.text.SpannableString(who + "\n" + text.substring(if (you) 4 else 5).trim())
+                        sp.setSpan(android.text.style.ForegroundColorSpan(if (you) Color.parseColor("#FFC857") else accentLight), 0, n, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, n, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        sp.setSpan(android.text.style.RelativeSizeSpan(0.75f), 0, n, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             tv.text = sp
         } else tv.text = text
     }
