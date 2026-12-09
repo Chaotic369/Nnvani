@@ -407,7 +407,7 @@ if(!/(^|\n)[ \t]*\d+[.)][ \t]*$/.test(v)){var m=/(?:^|\n)[ \t]*(\d+)[.)](?!\d)[^
 nta.value=v;nwarn.style.display='none';editList();nta.focus();nta.setSelectionRange(v.length,v.length);keepNote()});
 note.style.setProperty('background','#000','important');
 var ckcss=document.createElement('style');
-ckcss.textContent='#qnote label{padding:4px 0!important;gap:7px!important;-webkit-tap-highlight-color:transparent}#qnote label input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;box-sizing:border-box;width:13px!important;height:13px!important;border:1.5px solid currentColor;border-radius:50%;background:transparent;color:inherit;cursor:pointer}#qnote label input[type=checkbox]:checked{background:currentColor}#qnote label input[type=checkbox]:checked::after{content:"";position:absolute;left:3px;top:1px;width:3px;height:6px;border:solid #000;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}';
+ckcss.textContent='#qnote label{padding:4px 0!important;gap:7px!important;-webkit-tap-highlight-color:transparent}#qnote label input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;box-sizing:border-box;width:10px!important;height:10px!important;border:1.2px solid currentColor;border-radius:50%;background:transparent;color:inherit;cursor:pointer}#qnote label input[type=checkbox]:checked{background:currentColor}#qnote label input[type=checkbox]:checked::after{content:"";position:absolute;left:2.2px;top:.8px;width:2px;height:4px;border:solid #000;border-width:0 1.2px 1.2px 0;transform:rotate(45deg)}';
 document.head.appendChild(ckcss);
 nlist.style.scrollbarWidth='none';
 setInterval(actTick,40);
