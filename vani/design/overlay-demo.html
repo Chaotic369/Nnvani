@@ -204,7 +204,7 @@ var STARS=0;
 function saveStars(){}
 var shown=-1;
 var note=document.createElement('div');
-note.style.cssText='position:absolute;z-index:40;display:none;left:16px;top:16px;width:150px;box-sizing:border-box;padding:5px 8px;border-radius:12px;background:rgba(18,14,30,.92);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.35);color:#fff';
+note.style.cssText='position:absolute;z-index:52;display:none;left:16px;top:16px;width:150px;box-sizing:border-box;padding:5px 8px;border-radius:12px;background:rgba(18,14,30,.92);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.35);color:#fff';
 note.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none"><b style="font-size:12px">Note</b><button type="button" aria-label="Close note" style="background:none;border:0;margin:0;padding:0;width:24px;height:24px;color:#fff;cursor:pointer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><textarea aria-label="Quick note" placeholder="Type a note" style="display:block;width:100%;height:80px;min-height:0;box-sizing:border-box;margin:0;padding:0;border:0;background:none;color:#fff;font:13px sans-serif;resize:none"></textarea>';
 ph.appendChild(note);
 var nta=note.querySelector('textarea'),nhd=note.firstChild,ndrag=null;
@@ -305,7 +305,8 @@ if(ACT.done&&n-ACT.doneAt>2500){ACT=null;render();return}
 actPaint()}
 function actStart(type,label,end,name){ACT={type:type,label:label,name:name||'',start:Date.now(),end:end,len:end-Date.now(),paused:0,ui:false,done:0,doneAt:0};render();wmsg(label+' started')}
 function actCancel(){if(!ACT){wmsg('Nothing is running');return}var l=ACT.label.split(' ')[0];ACT=null;render();wmsg(l+' cancelled')}
-function actRun(c){var nm=/^\s*note\b[\s:]*(.*)$/i.exec(c||'');if(nm){noteOpen(nm[1]);return}
+function actRun(c){if(/^\s*(?:open|show)\s+(?:(?:the|my|a)\s+)?(?:quick\s+)?notes?[\s.!?]*$/i.test(c||'')){noteOpen('');return}
+var nm=/^\s*note\b[\s:]*(.*)$/i.exec(c||'');if(nm){noteOpen(nm[1]);return}
 c=c||'';
 var END='(?=\\s+(?:(?:for|in|at|by)\\s+\\d|\\d+(?:\\.\\d+)?\\s*(?:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\\b|\\d{1,2}:\\d{2}|\\d{1,2}\\s*(?:am|pm)\\b)|\\s*$)';
 var kw=new RegExp('\\b(?:label(?:\\s+(?:it|this|the)(?:\\s+(?:timer|countdown|stopwatch|pomodoro|deadline))?)?(?:\\s+as)?|labell?ed(?:\\s+as)?|called|named|(?:name|call)\\s+(?:it|this)|rename(?:\\s+it)?(?:\\s+to)?)\\b[\\s:]*(.+?)'+END,'i').exec(c);
