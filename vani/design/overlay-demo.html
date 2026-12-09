@@ -327,7 +327,7 @@ add.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" strok
 add.setAttribute('aria-label','Add item');
 add.style.cssText='display:flex;align-items:center;justify-content:center;width:20px;height:20px;margin:0;padding:0;border:0;background:none;color:inherit;cursor:pointer';
 add.addEventListener('click',function(){var n=nta.value.match(/^[ \t]*\d+(?=[.)])/gm);if(n)nta.value=nta.value.replace(/\n+$/,'')+'\n'+(parseInt(n[n.length-1],10)+1)+'.';editList();nta.focus();nta.setSelectionRange(nta.value.length,nta.value.length)});
-nlist.appendChild(add);
+
 nta.style.display='none';nlist.style.display='block';noteFit()}
 try{ttl.value=localStorage.getItem('vaniNoteTitle')||'';nta.value=localStorage.getItem('vaniNote')||nta.value}catch(e){}
 ttl.addEventListener('pointerdown',function(e){e.stopPropagation()});
@@ -400,6 +400,11 @@ nwarn.style.display='none';note.style.display='none';wmsg('Note saved')});
 $('anote').addEventListener('click',function(){nwarn.style.display='none'});
 noteFit();
 nhd.querySelectorAll('[aria-label="Save note"]').forEach(function(b,i,a){if(i<a.length-1)b.remove()});
+var nplus=nbtn('Add item','M12 5v14M5 12h14');
+nhd.insertBefore(nplus,nhd.querySelector('[aria-label="Delete note"]'));
+nplus.addEventListener('click',function(){var v=nta.value.replace(/\n+$/,'');
+if(!/(^|\n)[ \t]*\d+[.)][ \t]*$/.test(v)){var m=/(?:^|\n)[ \t]*(\d+)[.)](?!\d)[^\n]*$/.exec(v);v+=(v?'\n':'')+(m?+m[1]+1:1)+'.'}
+nta.value=v;nwarn.style.display='none';editList();nta.focus();nta.setSelectionRange(v.length,v.length);keepNote()});
 setInterval(actTick,40);
 render();requestAnimationFrame(frame);
 </script></body></html>
