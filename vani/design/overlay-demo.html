@@ -405,6 +405,7 @@ nhd.insertBefore(nplus,nhd.querySelector('[aria-label="Delete note"]'));
 nplus.addEventListener('click',function(){var v=nta.value.replace(/\n+$/,'');
 if(!/(^|\n)[ \t]*\d+[.)][ \t]*$/.test(v)){var m=/(?:^|\n)[ \t]*(\d+)[.)](?!\d)[^\n]*$/.exec(v);v+=(v?'\n':'')+(m?+m[1]+1:1)+'.'}
 nta.value=v;nwarn.style.display='none';editList();nta.focus();nta.setSelectionRange(v.length,v.length);keepNote()});
+note.style.setProperty('background','#000','important');
 setInterval(actTick,40);
 render();requestAnimationFrame(frame);
 </script></body></html>
