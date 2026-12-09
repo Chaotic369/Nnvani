@@ -102,7 +102,7 @@ $('mic').setAttribute('stroke',V('acc'));$('bars').setAttribute('fill',V('acc'))
 cap.style.background='none';cap.style.border='0';
 cap.style.color='#f8f5ff';cap.style.fontSize=14.5*.85*K+'px';cap.style.lineHeight='1.35';cap.style.letterSpacing='.01em';
 cap.style.padding=12*K+'px '+18*K+'px';cap.style.fontWeight='700';
-cap.style.opacity=hidden?0:1;
+cap.style.opacity=hidden?0:1;cap.style.display=hidden?'none':'';
 var m=V('msg'),h='',mm=m.match(/^(You:|Vani:)(.*)$/);
 if(mm){h='<b style="color:'+(mm[1]=='You:'?'#ffc857':lt(V('acc')))+'">'+mm[1]+'</b>';m=mm[2]}
 $('txt').innerHTML=h+m.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});
