@@ -80,7 +80,14 @@ orb.innerHTML=''
 +'<g id="mic" fill="none" stroke-width="1.2" stroke-linecap="round"><rect x="47.5" y="41.67" width="5" height="10" rx="2.5"/><path d="M44.17 48.33V50A5.83 5.83 0 0 0 55.83 50V48.33M50 55.83V58.33"/></g>'
 +'<g id="bars"></g>';
 var bars=[];for(i=0;i<5;i++){var r=document.createElementNS(NS,'rect');r.setAttribute('rx','1.6');$('bars').appendChild(r);bars.push(r)}
-var K=1,pos={x:10,y:84},hidden=false,spin=0,speed=1,t=0,last=0,ended=false,WALL='';
+var K=1,pos={x:10,y:84},hidden=false,spin=0,speed=1,t=0,last=0,ended=false,WALL='',WTESTED='',WBAD='';
+function wmsg(t){var T=$('toast');T.textContent=t;T.style.opacity=1;clearTimeout(wmsg.h);wmsg.h=setTimeout(function(){T.style.opacity=0;T.textContent='Session ended'},2200)}
+function setWall(src){if(src===WTESTED||src===WBAD)return;WTESTED=src;
+if(!src){ph.style.background='none';return}
+try{var im=new Image();
+im.onload=function(){if(WTESTED===src)ph.style.background='url("'+src.replace(/"/g,'%22')+'") center/cover no-repeat'};
+im.onerror=function(){if(WTESTED!==src)return;WTESTED='';WBAD=src;WALL='';ph.style.background='none';wmsg('Wallpaper could not be loaded')};
+im.src=src}catch(e){WTESTED='';WBAD=src;ph.style.background='none';wmsg('Wallpaper could not be loaded')}}
 function V(id){return $(id).value}
 function lt(h){var c=[1,3,5].map(function(i){var v=parseInt(h.substr(i,2),16);return Math.round(v+(255-v)*.25).toString(16).padStart(2,'0')});return'#'+c.join('')}
 function a2(h,p){return h+Math.round(p/100*255).toString(16).padStart(2,'0')}
@@ -108,7 +115,7 @@ if(mm){h='<b style="color:'+(mm[1]=='You:'?'#ffc857':lt(V('acc')))+'">'+mm[1]+'<
 $('txt').innerHTML=h+m.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});
 if(mm)$('txt').innerHTML=h+m.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});
 $('tgt').style.background=a2('#5b21b6',90);$('tgt').style.border=(2*K)+'px solid #e9d5ffcc';
-var wsrc=V('wurl').trim()||WALL;ph.style.background=wsrc?'url("'+wsrc.replace(/"/g,'%22')+'") center/cover no-repeat':'none';
+setWall(V('wurl').trim()||WALL);
 layout();code()}
 function code(){
 $('out').value='// Settings > Overlay\noverlayOpacity = '+V('op')+'\noverlayRadius = '+V('co')+'  // '+(V('co')=='0'?'Pixel':'Round')+'\noverlayWidth = '+V('w')+'\noverlayOrb = '+V('size')+'\naccent = "'+V('acc').toUpperCase()+'"'}
@@ -142,7 +149,9 @@ $('copy').addEventListener('click',function(){var o=$('out');o.focus();o.select(
 window.addEventListener('resize',render);
 
 
-$('wfile').addEventListener('change',function(){var f=this.files&&this.files[0];if(!f)return;var r=new FileReader();r.onload=function(){WALL=String(r.result);$('wurl').value='';render()};r.onerror=function(){};r.readAsDataURL(f)});
+$('wfile').addEventListener('change',function(){var f=this.files&&this.files[0];if(!f)return;
+if(f.type&&f.type.indexOf('image/')!==0){this.value='';wmsg('That file is not an image');return}
+try{var r=new FileReader();r.onload=function(){try{WALL=String(r.result);WBAD='';$('wurl').value='';render()}catch(e){wmsg('Wallpaper could not be loaded')}};r.onerror=function(){wmsg('Could not read that file')};r.readAsDataURL(f)}catch(e){wmsg('Could not read that file')}});
 $('wclear').addEventListener('click',function(){WALL='';$('wurl').value='';$('wfile').value='';render()});
 render();requestAnimationFrame(frame);
 </script></body></html>
