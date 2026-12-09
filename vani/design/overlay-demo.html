@@ -178,5 +178,33 @@ return ACT.label+' '+aFmt(s)}
 function actPaint(){
 if(!ACT){orb.style.display='';amic.style.display='none';return}
 orb.style.display='none';amic.style.display='block';amic.style.width=16*K+'px';amic.style.height=20*K+'px';amic.setAttribute('stroke',V('acc'));
-cap.style.opacity=1;cap.style
+cap.style.opacity=1;cap.style.display='';
+$('txt').innerHTML='<b class="ared'+(ACT.done?' dn':'')+'">'+actText()+'</b>'}
+function actTick(){if(!ACT)return;var n=Date.now();
+if(!ACT.done&&ACT.type!='stopwatch'&&n>=ACT.end){ACT.done=1;ACT.doneAt=n}
+if(ACT.done&&n-ACT.doneAt>2500){ACT=null;render();return}
+actPaint()}
+function actStart(type,label,end){ACT={type:type,label:label,start:Date.now(),end:end,done:0,doneAt:0};render();wmsg(label+' started')}
+function actCancel(){if(!ACT){wmsg('Nothing is running');return}var l=ACT.label.split(' ')[0];ACT=null;render();wmsg(l+' cancelled')}
+function actRun(c){c=(c||'').toLowerCase();
+if(/cancel|revoke|clear|dismiss|\bstop\b/.test(c)){actCancel();return}
+if(/stopwatch/.test(c)){actStart('stopwatch','Stopwatch',0);return}
+var d=0;c.replace(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/g,function(a,b,u){d+=b*({h:3600,m:60,s:1}[u.charAt(0)])*1000;return a});
+if(/deadline/.test(c)){
+if(d){actStart('deadline','Deadline',Date.now()+d);return}
+var t=c.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
+if(!t){wmsg('Say a time, e.g. deadline 6:30 pm');return}
+var hh=+t[1],mm=+(t[2]||0);if(t[3]=='pm'&&hh<12)hh+=12;if(t[3]=='am'&&hh==12)hh=0;
+if(hh>23||mm>59){wmsg('That time is not valid');return}
+var e=new Date();e.setHours(hh,mm,0,0);if(e<=new Date())e.setDate(e.getDate()+1);
+actStart('deadline','Deadline '+(hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm,e.getTime());return}
+if(!d){wmsg('Say a length, e.g. timer 2 minutes');return}
+actStart('timer','Timer',Date.now()+d)}
+$('arun').addEventListener('click',function(){actRun($('acmd').value)});
+$('acmd').addEventListener('keydown',function(e){if(e.key==='Enter')actRun(this.value)});
+$('acancel').addEventListener('click',actCancel);
+amic.addEventListener('click',actCancel);
+document.querySelectorAll('[data-c]').forEach(function(b){b.addEventListener('click',function(){$('acmd').value=b.dataset.c;actRun(b.dataset.c)})});
+setInterval(actTick,250);
+render();requestAnimationFrame(frame);
 </script></body></html>
