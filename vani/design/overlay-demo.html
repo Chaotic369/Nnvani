@@ -55,28 +55,37 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 .vorb g g:nth-child(2){animation-duration:5s;animation-direction:reverse}
 .vorb g g:nth-child(3){animation-duration:13s}
 @keyframes vspin{to{transform:rotate(360deg)}}
-.vnp{position:absolute;z-index:52;width:calc(100% - 32px);padding:10px 12px 10px 10px;border-radius:24px;background:#141418;color:#f4f4f6;overflow:hidden;touch-action:none;cursor:grab;opacity:0;visibility:hidden;transition:opacity .35s ease,visibility .35s}
+.vnp{position:absolute;z-index:52;display:flex;flex-direction:column;width:calc(100% - 32px);padding:10px 12px 10px 10px;border-radius:24px;background:rgba(255,255,255,.05);color:#f4f4f6;font:400 14px/20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:none;cursor:grab;opacity:0;visibility:hidden;transition:opacity .35s ease,visibility .35s}
+.vnp::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 15% 50%,var(--ac),transparent 70%);filter:hue-rotate(var(--vzh,0deg));opacity:.12;pointer-events:none}
 .vnp.show{opacity:1;visibility:visible}
-.vnp svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.vnp button{width:34px;height:34px;flex:none;border:0;margin:0;padding:0;border-radius:50%;display:grid;place-items:center;background:none;color:#fff}
-.vnp button.pp{background:#fff;color:#0b0b0d}
-.vnp button.lp{opacity:.5}
-.vnp button.lp.act{opacity:1;color:var(--ac)}
-.nph{display:flex;align-items:center;gap:12px}
-.npa{width:50px;height:50px;border-radius:14px;flex:none;display:grid;place-items:center;background:rgba(255,255,255,.06);color:var(--ac)}
-.npm{flex:1;min-width:0;white-space:nowrap;overflow:hidden}
-.npn{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis}
-.nps{font-size:12px;color:rgba(235,235,245,.5)}
-.npb{display:flex;gap:2px;max-width:130px;overflow:hidden;transition:max-width .45s ease,opacity .25s ease,visibility .45s}
-.npx{max-height:0;opacity:0;visibility:hidden;overflow:hidden;transition:max-height .45s cubic-bezier(.2,.8,.2,1),opacity .25s ease,visibility .45s}
-.vnp.open .npx{max-height:200px;opacity:1;visibility:visible}
-.vnp.open .npb{max-width:0;opacity:0;visibility:hidden}
-.nsk{position:relative;height:20px;margin:12px 8px 0;cursor:pointer}
+.vnp svg{width:18px;height:18px;flex:none}
+.vnp button{width:34px;height:34px;flex:none;border:0;margin:0;padding:0;border-radius:50%;display:grid;place-items:center;background:none;color:#fff;opacity:.75}
+.vnp button:active{opacity:1}
+.vnp .npb button.pp{width:38px;height:38px;margin:0 2px;background:#fff;color:#0b0b0d;opacity:1}
+.nph{display:flex;align-items:center;gap:12px;position:relative;cursor:pointer}
+.npa{width:50px;height:50px;border-radius:14px;flex:none;display:grid;place-items:center;overflow:hidden;background:rgba(255,255,255,.06);color:var(--ac);box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.vnp .npa svg{width:22px;height:22px}
+.npm{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;white-space:nowrap}
+.npn{font-weight:600;font-size:14px;line-height:18px;letter-spacing:.1px;overflow:hidden;text-overflow:ellipsis}
+.nps{font-size:12px;line-height:15px;color:rgba(235,235,245,.5);overflow:hidden;text-overflow:ellipsis}
+.npb{display:flex;align-items:center;gap:2px;flex:none;max-width:130px;overflow:hidden;transition:max-width .45s cubic-bezier(.2,.8,.2,1),opacity .25s ease,visibility 0s}
+.npx{display:flex;flex-direction:column;gap:6px;padding:0 8px;position:relative;max-height:0;opacity:0;overflow:hidden;visibility:hidden;transition:max-height .45s cubic-bezier(.2,.8,.2,1),padding .45s cubic-bezier(.2,.8,.2,1),opacity .25s ease,visibility 0s linear .45s}
+.vnp.open .npx{max-height:200px;padding:14px 8px 6px;opacity:1;visibility:visible;transition:max-height .45s cubic-bezier(.2,.8,.2,1),padding .45s cubic-bezier(.2,.8,.2,1),opacity .35s ease .08s,visibility 0s}
+.vnp.open .npb{max-width:0;opacity:0;visibility:hidden;pointer-events:none;transition:max-width .45s cubic-bezier(.2,.8,.2,1),opacity .2s ease,visibility 0s linear .45s}
+.nsk{position:relative;height:20px;touch-action:none;cursor:pointer}
 .nsk::before,.nsk i{content:"";position:absolute;left:0;top:8px;height:4px;border-radius:2px}
 .nsk::before{right:0;background:rgba(255,255,255,.2)}
 .nsk i{background:#fff}
-.npts,.npr{display:flex;justify-content:space-between;align-items:center;margin:0 8px}
-.npts{font-size:11px;color:rgba(235,235,245,.5)}
+.nsk b{position:absolute;left:0;top:4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.npts{display:flex;justify-content:space-between;font-size:11px;line-height:14px;color:rgba(235,235,245,.5);font-variant-numeric:tabular-nums}
+.npr{display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;justify-items:center;gap:14px;padding:10px 0 2px}
+.vnp .npr button.lp{justify-self:start;margin-left:2px;opacity:.5}
+.vnp .npr button.lp.act{opacity:1;color:var(--ac)}
+.vnp .npr button.npk{width:46px;height:46px;opacity:.95}
+.vnp .npr .npk svg{width:24px;height:24px}
+.vnp .npr button.pp{width:60px;height:60px;background:#fff;color:#0b0b0d;opacity:1;box-shadow:0 8px 22px rgba(0,0,0,.4)}
+.vnp .npr .pp svg{width:26px;height:26px}
+.vnp .npr button.npxb{justify-self:end;margin-right:2px;opacity:.6}
 </style></head><body>
 <h1>Vani overlay designer</h1>
 <p class="s">Drag the orb, tap it to hide the caption, drop it on the ✕ to close. Tune below, then copy the values.</p>
@@ -378,13 +387,13 @@ function aiSync(m){var on=!!(ACT&&ACT.black&&m>0);if(on==aiOn)return;aiOn=on;
 vglow.style.setProperty('--ac',V('acc'));aorb.style.setProperty('--ac',V('acc'));
 vglow.classList.toggle('on',on);aorb.classList.toggle('on',on);row.classList.toggle('aihide',on)}
 $('aai').addEventListener('click',function(){$('mode').value=V('mode')=='0'?'1':'0'});
-function mic(p){return'<svg viewBox="0 0 24 24">'+p+'</svg>'}
-var MI={prev:'<path d="M19 20 9 12l10-8z" fill="currentColor"/><path d="M5 4v16"/>',next:'<path d="M5 4l10 8-10 8z" fill="currentColor"/><path d="M19 4v16"/>',play:'<path d="M9 5l11 7-11 7z" fill="currentColor"/>',pause:'<path d="M8 5v14M16 5v14"/>',loop:'<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'};
+function mic(p){return'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>'}
+var MI={prev:'<path d="M19 20 9 12l10-8z" fill="currentColor"/><path d="M5 4v16"/>',next:'<path d="M5 4l10 8-10 8z" fill="currentColor"/><path d="M19 4v16"/>',play:'<path d="M9 5l11 7-11 7z" fill="currentColor"/>',pause:'<rect x="7" y="5" width="3" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="3" height="14" rx="1" fill="currentColor"/>',loop:'<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'};
 function mbtn(a,i,l,c){return'<button type="button" data-m="'+a+'" aria-label="'+l+'" class="'+(c||'')+'">'+(i?mic(MI[i]):'')+'</button>'}
 var TRACKS=[{n:'Preview track',s:'Vani demo',d:200},{n:'Second track',s:'Vani demo',d:164}];
 var MUS={on:false,play:false,loop:false,i:0,pos:0,dis:-1},mpos={x:16,y:9999},mdrag=null,mmoved=false,mkey='',mseek=false;
 var mcard=document.createElement('div');mcard.className='vnp';
-mcard.innerHTML='<div class="nph"><div class="npa">'+mic(MI.music)+'</div><div class="npm"><div class="npn"></div><div class="nps"></div></div><div class="npb">'+mbtn('prev','prev','Previous')+mbtn('play','','Play or pause','pp')+mbtn('next','next','Next')+'</div></div><div class="npx"><div class="nsk"><i></i></div><div class="npts"><span></span><span></span></div><div class="npr">'+mbtn('loop','loop','Repeat','lp')+mbtn('prev','prev','Previous')+mbtn('play','','Play or pause','pp')+mbtn('next','next','Next')+mbtn('close','x','Remove music card')+'</div></div>';
+mcard.innerHTML='<div class="nph"><div class="npa">'+mic(MI.music)+'</div><div class="npm"><div class="npn"></div><div class="nps"></div></div><div class="npb">'+mbtn('prev','prev','Previous')+mbtn('play','','Play or pause','pp')+mbtn('next','next','Next')+'</div></div><div class="npx"><div class="nsk"><i></i><b></b></div><div class="npts"><span></span><span></span></div><div class="npr">'+mbtn('loop','loop','Repeat','lp')+mbtn('prev','prev','Previous','npk')+mbtn('play','','Play or pause','pp')+mbtn('next','next','Next','npk')+mbtn('close','x','Remove music card','npxb')+'</div></div>';
 ph.appendChild(mcard);
 var msk=mcard.querySelector('.nsk');
 function musSkip(d){MUS.i=(MUS.i+d+TRACKS.length)%TRACKS.length;MUS.pos=0}
@@ -397,7 +406,8 @@ var k=MUS.i+'|'+MUS.play;
 if(k!==mkey){mkey=k;mcard.querySelector('.npn').textContent=tr.n;mcard.querySelector('.nps').textContent=tr.s;
 mcard.querySelectorAll('.pp').forEach(function(b){b.innerHTML=mic(MI[MUS.play?'pause':'play'])})}
 mcard.style.setProperty('--ac',V('acc'));
-msk.firstChild.style.width=(MUS.pos/tr.d*100)+'%';
+msk.firstChild.style.width=msk.lastChild.style.left=(MUS.pos/tr.d*100)+'%';
+if(MUS.play){var s=performance.now()/1000,bt=Math.pow(Math.max(0,Math.sin(s*2.1*6.2832)),2);mcard.style.setProperty('--vzh',(Math.sin(s*.65)*95+bt*22).toFixed(1)+'deg')}else mcard.style.removeProperty('--vzh');
 var ts=mcard.querySelectorAll('.npts span');ts[0].textContent=aFmt(MUS.pos*1000,false);ts[1].textContent=aFmt(tr.d*1000,false);
 mcard.style.left=Math.max(0,Math.min(ph.clientWidth-mcard.offsetWidth,mpos.x))+'px';
 mcard.style.top=Math.max(0,Math.min(ph.clientHeight-mcard.offsetHeight-8,mpos.y))+'px'}
