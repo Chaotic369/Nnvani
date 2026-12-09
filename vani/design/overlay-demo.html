@@ -37,6 +37,10 @@ button.p{background:color-mix(in srgb,var(--ac) 55%,#000);color:#fff;border-colo
 .ared{color:var(--time,#ff453a);padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ared.dn{color:var(--time,#ff453a)}
 .vdim{overflow:hidden;visibility:hidden;transition:visibility 0s linear .9s}
+.vdim::before{content:"";position:absolute;left:var(--dx,50%);top:var(--dy,50%);width:1840px;height:1840px;margin:-920px 0 0 -920px;border-radius:50%;background:radial-gradient(circle closest-side,#000 60%,rgba(0,0,0,.92) 68%,rgba(0,0,0,.7) 76%,rgba(0,0,0,.4) 85%,rgba(0,0,0,.14) 93%,transparent 100%);transform:scale(0);transition:transform .9s cubic-bezier(.45,0,.25,1);will-change:transform}
+.vdim.on{visibility:visible;transition:none}
+.vdim.on::before{transform:scale(1)}
+.vdim{overflow:hidden;visibility:hidden;transition:visibility 0s linear .9s}
 .vdim::before{content:"";position:absolute;left:var(--dx,50%);top:var(--dy,50%);width:1840px;height:1840px;margin:-920px 0 0 -920px;border-radius:50%;background:radial-gradient(circle closest-side,#000 60%,rgba(0,0,0,.92)
 .alab{display:block;margin:0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-weight:600}
 </style></head><body>
@@ -232,15 +236,15 @@ actPaint()});
 ab[2].addEventListener('click',function(){actCancel()});
 ab[3].querySelector('path').setAttribute('d','M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z');
 var dim=document.createElement('div');
-dim.style.cssText='position:absolute;inset:0;background:#000;z-index:50;visibility:hidden;clip-path:circle(0px at 50% 50%)';
-var dimOn=false,dimAt='50% 50%',DIMT='clip-path .8s cubic-bezier(.4,0,.2,1),visibility .8s';
+dim.className='vdim';
+dim.style.cssText='position:absolute;inset:0;z-index:50';
+var dimOn=false;
 function dimSet(on){on=!!on;if(on==dimOn)return;dimOn=on;
-var p=ph.getBoundingClientRect(),r=row.getBoundingClientRect(),at=(r.left+r.width/2-p.left)+'px '+(r.top+r.height/2-p.top)+'px';
-if(on||at!=dimAt){dimAt=at;
-dim.style.transition='none';dim.style.clipPath='circle('+(on?'0px':'150%')+' at '+dimAt+')';void dim.offsetWidth}
-dim.style.transition=DIMT;
-dim.style.visibility=on?'visible':'hidden';
-dim.style.clipPath='circle('+(on?'150%':'0px')+' at '+dimAt+')'}
+var p=ph.getBoundingClientRect(),r=row.getBoundingClientRect();
+dim.style.setProperty('--dx',(r.left+r.width/2-p.left)+'px');
+dim.style.setProperty('--dy',(r.top+r.height/2-p.top)+'px');
+void dim.offsetWidth;
+dim.classList.toggle('on',on)}
 ph.appendChild(dim);row.style.zIndex=51;
 ab[3].addEventListener('click',function(){if(!ACT)return;ACT.black=!ACT.black;actPaint()});
 var az=1,pinch=null;dim.style.touchAction='none';
