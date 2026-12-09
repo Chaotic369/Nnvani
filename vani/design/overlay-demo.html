@@ -81,6 +81,7 @@ orb.innerHTML=''
 +'<g id="bars"></g>';
 var bars=[];for(i=0;i<5;i++){var r=document.createElementNS(NS,'rect');r.setAttribute('rx','1.6');$('bars').appendChild(r);bars.push(r)}
 var K=1,pos={x:10,y:84},hidden=false,spin=0,speed=1,t=0,last=0,ended=false,WALL='',WTESTED='',WBAD='';
+function saveWall(){try{var u=$('wurl').value.trim();if(!WALL&&!u)localStorage.removeItem('vaniWall');else localStorage.setItem('vaniWall',JSON.stringify({f:WALL,u:u}))}catch(e){wmsg('Wallpaper too large to remember after reload')}}
 function wmsg(t){var T=$('toast');T.textContent=t;T.style.opacity=1;clearTimeout(wmsg.h);wmsg.h=setTimeout(function(){T.style.opacity=0;T.textContent='Session ended'},2200)}
 function setWall(src){if(src===WTESTED||src===WBAD)return;WTESTED=src;
 if(!src){ph.style.background='none';return}
@@ -144,14 +145,16 @@ else if(!d.m&&e.type=='pointerup'){hidden=!hidden;render()}near=false}
 orb.addEventListener('pointerup',up);orb.addEventListener('pointercancel',up);
 document.querySelectorAll('input,select').forEach(function(e){e.addEventListener('input',render)});
 var DEF={};document.querySelectorAll('input,select').forEach(function(e){DEF[e.id]=e.value});
-$('reset').addEventListener('click',function(){for(var k in DEF)$(k).value=DEF[k];WALL='';hidden=false;pos={x:10,y:84};render()});
+$('reset').addEventListener('click',function(){for(var k in DEF)$(k).value=DEF[k];WALL='';WBAD='';saveWall();hidden=false;pos={x:10,y:84};render()});
 $('copy').addEventListener('click',function(){var o=$('out');o.focus();o.select();try{navigator.clipboard.writeText(o.value)}catch(e){}});
 window.addEventListener('resize',render);
 
 
 $('wfile').addEventListener('change',function(){var f=this.files&&this.files[0];if(!f)return;
 if(f.type&&f.type.indexOf('image/')!==0){this.value='';wmsg('That file is not an image');return}
-try{var r=new FileReader();r.onload=function(){try{WALL=String(r.result);WBAD='';$('wurl').value='';render()}catch(e){wmsg('Wallpaper could not be loaded')}};r.onerror=function(){wmsg('Could not read that file')};r.readAsDataURL(f)}catch(e){wmsg('Could not read that file')}});
-$('wclear').addEventListener('click',function(){WALL='';$('wurl').value='';$('wfile').value='';render()});
+try{var r=new FileReader();r.onload=function(){try{WALL=String(r.result);WBAD='';$('wurl').value='';saveWall();render()}catch(e){wmsg('Wallpaper could not be loaded')}};r.onerror=function(){wmsg('Could not read that file')};r.readAsDataURL(f)}catch(e){wmsg('Could not read that file')}});
+$('wclear').addEventListener('click',function(){WALL='';WBAD='';$('wurl').value='';$('wfile').value='';saveWall();render()});
+$('wurl').addEventListener('change',function(){WBAD='';saveWall()});
+try{var sv=JSON.parse(localStorage.getItem('vaniWall')||'null');if(sv){WALL=sv.f||'';$('wurl').value=sv.u||''}}catch(e){}
 render();requestAnimationFrame(frame);
 </script></body></html>
