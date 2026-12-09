@@ -74,7 +74,7 @@ class WebBridge(private val a: MainActivity) {
         put("volumeDoubleDown", p.volumeDoubleDown); put("volumeUpDown", p.volumeUpDown); put("floatingButton", p.floatingButton)
         put("confirmRisky", p.confirmRisky); put("vaniFirst", p.vaniFirst); put("turboSteps", p.turboSteps); put("smartTranscribe", p.smartTranscribe); put("hasGeminiKey", p.hasGeminiKey); put("hasPicoKey", p.hasPicoKey); put("hasWakeModel", p.wakeModelPath.isNotBlank())
                 put("externalTriggers", p.externalTriggers); put("liveModel", p.liveModel)
-                put("overlayOpacity", p.overlayOpacity); put("overlayBg", p.overlayBg); put("overlayText", p.overlayText); put("overlayRadius", p.overlayRadius); put("overlayOrb", p.overlayOrb); put("overlayOutline", p.overlayOutline); put("voiceOutput", p.voiceOutput); put("autoSaveTasks", p.autoSaveTasks); put("accent", p.accent)
+                put("overlayOpacity", p.overlayOpacity); put("overlayBg", p.overlayBg); put("overlayText", p.overlayText); put("overlayRadius", p.overlayRadius); put("overlayOrb", p.overlayOrb); put("overlayOutline", p.overlayOutline); put("voiceOutput", p.voiceOutput); put("autoSaveTasks", p.autoSaveTasks); put("accent", p.accent); put("widgets", p.widgets)
                 put("wakeEngine", p.wakeEngine); put("owwThreshold", p.owwThreshold); put("owwReady", WakeControl.owwReady(app))
                                 put("liveEngine", p.liveEngine); put("noWait", com.vani.app.assistant.InstantControls.noWait(app)); put("localSpeak", p.localSpeak); put("localOffline", p.localOffline); put("localTranscribe", p.localTranscribe); put("askBeforeSend", p.askBeforeSend); put("autoReadScreen", p.autoReadScreen); put("searchBrowser", p.searchBrowser); put("localModel", localJson())
                                 put("autoPinPay", p.autoPinPay); put("hasSavedPin", p.hasSavedPin); put("userRules", buildJsonArray { p.userRules.forEach { add(it) } })
@@ -430,6 +430,7 @@ class WebBridge(private val a: MainActivity) {
             "overlayOrb" -> s.setOverlayOrb(v.float.toInt())
             "overlayOutline" -> s.setOverlayOutline(v.boolean)
             "voiceOutput" -> s.setVoiceOutput(v.content)
+                        "widgets" -> s.setWidgets(v.content)
             "autoSaveTasks" -> s.setAutoSaveTasks(v.boolean)
             "accent" -> { s.setAccent(v.content); app.overlay.refreshAccent(s.prefs.first().accent) }
             "wakeEnabled" -> { s.setWake(v.boolean); if (v.boolean) WakeControl.start(a, s.prefs.first().wakeEngine) else WakeControl.stop(a) }

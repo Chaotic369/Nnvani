@@ -109,7 +109,9 @@ data class Prefs(
     val hasSavedPin: Boolean = false,
     /** Persistent instructions/preferences the user asked Vani to remember across sessions. */
     val userRules: List<String> = emptyList(),
-)
+        /** Look of the timer, blackout, music card and caption widgets, as JSON (Settings > Widgets). */
+        val widgets: String = "{}",
+    )
 
 class SettingsRepo(private val ctx: Context) {
     private object K {
@@ -126,6 +128,7 @@ class SettingsRepo(private val ctx: Context) {
         val vaniFirst = booleanPreferencesKey("vani_first"); val smartTranscribe = booleanPreferencesKey("smart_transcribe"); val turbo = booleanPreferencesKey("turbo_steps")
         val liveEngine = stringPreferencesKey("live_engine"); val localSpeak = booleanPreferencesKey("local_speak"); val localOffline = booleanPreferencesKey("local_offline"); val localTranscribe = booleanPreferencesKey("local_transcribe"); val askSend = booleanPreferencesKey("ask_before_send"); val autoRead = booleanPreferencesKey("auto_read_screen"); val searchBrowser = stringPreferencesKey("search_browser")
         val autoPinPay = booleanPreferencesKey("auto_pin_pay"); val vaultPw = stringPreferencesKey("vault_pw_enc"); val userRules = stringPreferencesKey("user_rules_json")
+                val widgets = stringPreferencesKey("widget_style")
     }
     @Volatile var autoPinPayNow: Boolean = false
         private set
@@ -145,7 +148,7 @@ class SettingsRepo(private val ctx: Context) {
             p[K.wakeEngine] ?: "porcupine", p[K.owwThr] ?: 0.5f,
             p[K.oOpacity] ?: 80, p[K.oBg] ?: "#000000", p[K.oText] ?: 14.5f, p[K.oRadius] ?: 24, p[K.oOrb] ?: 66, p[K.oOutline] ?: false, p[K.voiceOut] ?: "speaker", p[K.autoSave] ?: true, p[K.accent] ?: "#E879F9", p[K.oWidth] ?: 180,
             p[K.liveEngine] ?: "cloud", p[K.localSpeak] ?: true, p[K.localOffline] ?: false, p[K.localTranscribe] ?: false, p[K.askSend] ?: false, p[K.autoRead] ?: true, p[K.searchBrowser] ?: "chrome", p[K.vaniFirst] ?: false, p[K.smartTranscribe] ?: true, p[K.turbo] ?: false,
-            ap, p[K.vaultPw] != null, rules)
+            ap, p[K.vaultPw] != null, rules, p[K.widgets] ?: "{}")
     }
     suspend fun edit(f: (MutablePreferences) -> Unit) { ctx.store.edit { f(it) } }
     suspend fun setSilence(v: Float) = edit { it[K.silence] = v.coerceIn(0f, 10f) }
@@ -163,6 +166,7 @@ class SettingsRepo(private val ctx: Context) {
         suspend fun setVoiceOutput(v: String) = edit { it[K.voiceOut] = if (v == "earpiece") "earpiece" else "speaker" }
         suspend fun setLiveModel(v: String) = edit { it[K.liveModel] = v.trim().removePrefix("models/") }
     suspend fun setLiveEngine(v: String) = edit { it[K.liveEngine] = if (v == "local" || v == "system") v else "cloud" }
+        suspend fun setWidgets(v: String) = edit { it[K.widgets] = v.take(2000) }
     suspend fun setLocalSpeak(v: Boolean) = edit { it[K.localSpeak] = v }
     suspend fun setLocalOffline(v: Boolean) = edit { it[K.localOffline] = v }
     suspend fun setLocalTranscribe(v: Boolean) = edit { it[K.localTranscribe] = v }

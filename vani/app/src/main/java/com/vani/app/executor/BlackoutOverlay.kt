@@ -98,6 +98,7 @@ object BlackoutOverlay {
             override fun onPageFinished(view: WebView, url: String) {
                 ready = true
                 view.evaluateJavascript("accent(${JSONObject.quote(VaniApp.get(s).latestPrefs.accent)})", null)
+                                view.evaluateJavascript("wstyle(${JSONObject.quote(VaniApp.get(s).latestPrefs.widgets)})", null)
                 queue.forEach { view.evaluateJavascript(it, null) }; queue.clear()
             }
         }

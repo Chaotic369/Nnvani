@@ -161,9 +161,9 @@ class OverlayManager(private val ctx: Context) {
         val accDark = androidx.core.graphics.ColorUtils.blendARGB(acc, Color.BLACK, 0.45f)
         val accHi = androidx.core.graphics.ColorUtils.blendARGB(acc, Color.WHITE, 0.25f)
         accentLight = accHi; orb.accent = acc; liveAccent = acc
-        val capW = minOf(dm.widthPixels - small - endX - dp(14) - pad, dp(180))
+        val capW = minOf(dm.widthPixels - small - endX - dp(14) - pad, dp(VaniApp.get(ctx).latestPrefs.overlayWidth.coerceIn(120, 260)))
         val tv = TextView(c).apply {
-            text = "Connecting…"; setTextColor(Color.parseColor("#F8F5FF")); textSize = style.text * 0.85f; maxLines = 8
+            text = "Connecting…"; setTextColor(runCatching { Color.parseColor(org.json.JSONObject(VaniApp.get(ctx).latestPrefs.widgets).getString("cap")) }.getOrDefault(Color.parseColor("#F8F5FF"))); textSize = style.text * 0.85f; maxLines = 8
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                         setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), 0x99000000.toInt())
             ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.25f); letterSpacing = 0.01f; includeFontPadding = false
