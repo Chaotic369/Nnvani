@@ -186,8 +186,7 @@ note.style.cssText='position:absolute;z-index:40;display:none;left:16px;top:16px
 note.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none"><b style="font-size:12px">Note</b><button type="button" aria-label="Close note" style="background:none;border:0;margin:0;padding:0;width:24px;height:24px;color:#fff;cursor:pointer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><textarea aria-label="Quick note" placeholder="Type a note" style="display:block;width:100%;height:80px;min-height:0;box-sizing:border-box;margin:0;padding:0;border:0;background:none;color:#fff;font:13px sans-serif;resize:none"></textarea>';
 ph.appendChild(note);
 var nta=note.querySelector('textarea'),nhd=note.firstChild,ndrag=null;
-try{nta.value=localStorage.getItem('vaniNote')||''}catch(e){}
-function saveNote(){try{localStorage.setItem('vaniNote',nta.value)}catch(e){}}
+function saveNote(){}
 function noteOpen(s){if(s){nta.value+=(nta.value?'\n':'')+s;saveNote()}note.style.display='block'}
 nta.addEventListener('input',saveNote);
 note.querySelector('button').addEventListener('click',function(){note.style.display='none'});
@@ -215,7 +214,9 @@ for(var x=0;x<=100;x+=5)d+='L'+x+' '+(y+a*Math.sin(p+x/14)).toFixed(1);
 var w=liq.querySelector('path');w.setAttribute('d',d+'L100 100Z');w.setAttribute('fill',c);
 liq.style.width=liq.style.height=56*K+'px';liq.style.filter='drop-shadow(0 0 '+8*K+'px '+c+')';slosh*=.94;
 liq.style.scale=ACT.rest&&!ACT.paused?(1+.18*Math.sin(Date.now()*Math.PI/4000)).toFixed(3):'1';
-var er=edge.firstChild;er.setAttribute('width',Math.max(0,ph.clientWidth-4));er.setAttribute('height',M
+var er=edge.firstChild;er.setAttribute('width',Math.max(0,ph.clientWidth-4));er.setAttribute('height',Math.max(0,ph.clientHeight-4));
+er.setAttribute('rx',Math.max(0,(parseFloat(getComputedStyle(ph).borderTopLeftRadius)||0)-2));
+er.setAttribute('stroke',c);er.setAttribute('stroke-dasharray',(f*100).toFixed(2)+' 100');edge.style.filter='drop-shadow(0 0 6px '+c+')'}
 function galaxy(){if(shown==STARS)return;shown=STARS;var h='';
 for(var i=0;i<Math.min(STARS,390);i++){var a=i*2.39996,r=12+3*Math.sqrt(i%130);
 h+='<i style="position:absolute;left:'+(50+r*Math.cos(a)).toFixed(1)+'%;top:'+(50+r*Math.sin(a)).toFixed(1)+'%;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 6px 2px rgba(255,255,255,.5)"></i>'}
@@ -273,13 +274,14 @@ $('txt').innerHTML='<b class="ared'+(ACT.done?' dn':'')+'" style="font-size:'+(3
 function actTick(){if(!ACT)return;var n=Date.now();
 if(ACT.type=='pomodoro'&&!ACT.paused&&n>=ACT.end){
 if(!ACT.rest){STARS++;saveStars();ACT.focus=ACT.len}
-ACT.rest=!ACT.rest;ACT.len=ACT.rest?300000:ACT.focus;ACT.start=n;ACT.end=n+ACT.len;wmsg(ACT.rest?'Break time':'Focus time')}
-if(!ACT.done&&!ACT.paused&&ACT.type!='stopwatch'&&n>=ACT.end){ACT.done=1;ACT.doneAt=n}
+ACT.rest=!ACT.rest;ACT.len=ACT.rest?300000:ACT.focus;ACT.start=n;ACT.end=n+ACT.len;wmsg(ACT.rest?'Break time':'Focus time');burst()}
+if(!ACT.done&&!ACT.paused&&ACT.type!='stopwatch'&&n>=ACT.end){ACT.done=1;ACT.doneAt=n;burst()}
 if(ACT.done&&n-ACT.doneAt>2500){ACT=null;render();return}
 actPaint()}
 function actStart(type,label,end){ACT={type:type,label:label,start:Date.now(),end:end,len:end-Date.now(),paused:0,ui:false,done:0,doneAt:0};render();wmsg(label+' started')}
 function actCancel(){if(!ACT){wmsg('Nothing is running');return}var l=ACT.label.split(' ')[0];ACT=null;render();wmsg(l+' cancelled')}
-function actRun(c){c=(c||'').toLowerCase();
+function actRun(c){var nm=/^\s*note\b[\s:]*(.*)$/i.exec(c||'');if(nm){noteOpen(nm[1]);return}
+c=(c||'').toLowerCase();
 if(/cancel|revoke|clear|dismiss|\bstop\b/.test(c)){actCancel();return}
 if(/stopwatch/.test(c)){actStart('stopwatch','Stopwatch',0);return}
 var d=0;c.replace(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/g,function(a,b,u){d+=b*({h:3600,m:60,s:1}[u.charAt(0)])*1000;return a});
