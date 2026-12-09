@@ -61,8 +61,9 @@ object BlackoutOverlay {
 
     /** Live-mode status text drives the glow and orb in blackout. */
     fun ai(text: String) {
-        if (!active) return
-        val ms = when {
+            if (!active) return
+            if (text.startsWith("▶") && black) { run("ai(0)"); main.post { setBlack(false) }; return }
+            val ms = when {
             text.isBlank() -> 0
             text.startsWith("Vani:") -> maxOf(2500, text.length * 65)
             text.startsWith("You:") || text.startsWith("▶") -> 3000
