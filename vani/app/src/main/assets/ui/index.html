@@ -623,7 +623,8 @@ html.tint #bgfx,html.tint #edgefx,html.tint::before{filter:hue-rotate(var(--hue)
     <div class="inp" style="padding:0"><input id="hi" placeholder="Or type a command…" enterkeyhint="go"><button class="btn" data-a="go">Go</button></div>
     <button class="btn" id="livebtn" data-a="live" style="width:100%"><i data-ic="wave"></i> Start Live mode</button>
         <div class="mut" id="trig" style="display:none"></div>
-    <div id="dyn" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div id="wdhome" data-a="wdNext" role="button" aria-label="Change overlay preview" style="cursor:pointer"></div>
+        <div id="dyn" style="display:flex;flex-direction:column;gap:12px"></div>
     
         
    </div>
@@ -1158,20 +1159,23 @@ function wdg(){var o={};try{o=JSON.parse(S.prefs.widgets||'{}')}catch(e){}return
 function wdgColor(l,k,v){return '<div class="row"><span class="sp">'+l+'</span><input type="color" class="accpick" data-wd="'+k+'" value="'+esc(v)+'" aria-label="'+l+'"></div>'}
 function wdgRange(l,k,v,mn,mx,u){return '<div class="row"><span class="sp">'+l+'</span><span class="mut" id="wd_'+k+'">'+v+u+'</span></div><input type="range" min="'+mn+'" max="'+mx+'" step="1" value="'+v+'" data-wd="'+k+'" data-u="'+u+'" aria-label="'+l+'" style="width:100%">'}
 function wdgSw(l,k,on){return '<div class="row"><span class="sp">'+l+'</span><button class="sw'+(on?' on':'')+'" role="switch" aria-checked="'+!!on+'" aria-label="'+l+'" data-a="wdTog" data-k="'+k+'"></button></div>'}
-function wdgPanel(){const v=wdg();return sec('Widgets','wave','<div id="wdpv"></div>'
-  +'<div class="chips"><button class="chip'+(S.wdBlack?'':' p')+'" data-a="wdView" data-id="card">Floating</button><button class="chip'+(S.wdBlack?' p':'')+'" data-a="wdView" data-id="black">Blackout</button></div>'
+function wdgPanel(){const v=wdg();return sec('Widgets','wave','<div id="wdpv" data-a="wdNext" role="button" aria-label="Change overlay preview" style="cursor:pointer"></div>'
+  +'<div class="chips">'+['Floating','Blackout','Live caption'].map((n,i)=>'<button class="chip'+((S.wdType||0)===i?' p':'')+'" data-a="wdView" data-id="'+i+'">'+n+'</button>').join('')+'</div>'
   +'<span class="albl">Timer and stopwatch</span>'+wdgColor('Time colour','time',v.time)+wdgColor('Label colour','label',v.label)+wdgRange('Time size','size',v.size,18,56,' px')+wdgRange('Background opacity','op',v.op,0,100,'%')+wdgRange('Corners','rad',v.rad,0,32,' px')
   +'<span class="albl">Blackout</span>'+wdgRange('Darkness','dim',v.dim,40,100,'%')+wdgSw('AI orb','orb',v.orb)+wdgSw('Edge glow','glow',v.glow)
   +'<span class="albl">Music card</span>'+wdgSw('Show music card','music',v.music)+wdgRange('Card opacity','mop',v.mop,0,60,'%')+wdgRange('Card corners','mrad',v.mrad,0,32,' px')+wdgSw('Colour pulse','pulse',v.pulse)
   +'<span class="albl">Live caption</span>'+wdgColor('Caption colour','cap',v.cap)
   +'<div class="row"><button class="chip sp" data-a="wdReset">Reset widgets</button></div>')}
-function wdgPrev(){const box=$('wdpv');if(!box)return;const v=wdg(),b=!!S.wdBlack;
+function wdgPrev(){['wdpv','wdhome'].forEach(i=>wdgDraw($(i)))}
+function wdgDraw(box){if(!box)return;const v=wdg(),b=S.wdType===1;
   const tbtn=['M9 5v14M15 5v14','M4 12a8 8 0 1 0 2.3-5.6M4 4v5h5','M6 6l12 12M18 6L6 18','M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z','M3 12V4h8l10 10-8 8zM7.5 8.5h.01'].map(d=>'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>').join('');
   let h='<div style="position:relative;border-radius:18px;overflow:hidden;padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;background:linear-gradient(#5d86a4 55%,#1b2833 55%)">';
   if(b)h+='<div style="position:absolute;inset:0;background:#000;opacity:'+v.dim/100+'"></div>';
   if(b&&v.glow)h+='<div style="position:absolute;inset:0;box-shadow:inset 0 0 28px 4px var(--ac)"></div>';
-  h+='<div style="position:relative;width:220px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:'+v.rad+'px;background:rgba(0,0,0,'+(b?0:v.op/100)+')"><b data-c="'+v.label+'" style="font-size:13px">Tea</b><b data-c="'+v.time+'" style="font-size:'+v.size+'px;line-height:1.25">2:00</b><div data-c="#ffffff" style="display:flex;gap:16px">'+tbtn+'</div></div>';
-  if(b&&v.orb)h+='<svg class="accpo" viewBox="0 0 100 100" style="position:relative">'+ovOrbInner()+'</svg>';
+  if(S.wdType!==2)h+='<div style="position:relative;width:220px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:'+v.rad+'px;background:rgba(0,0,0,'+(b?0:v.op/100)+')"><b data-c="'+v.label+'" style="font-size:13px">Tea</b><b data-c="'+v.time+'" style="font-size:'+v.size+'px;line-height:1.25">2:00</b><div data-c="#ffffff" style="display:flex;gap:16px">'+tbtn+'</div></div>';
+  if(S.wdType===2){const p=S.prefs,o=Math.round((p.overlayOrb||66)*.75);
+      h+='<div style="align-self:flex-start;display:flex;align-items:center;gap:4px;padding:8px;border-radius:'+(p.overlayRadius===0?0:24)+'px;background:rgba(0,0,0,'+((p.overlayOpacity==null?80:p.overlayOpacity)/100)+')"><svg viewBox="0 0 100 100" style="flex:none;width:'+o+'px;height:'+o+'px">'+ovOrbInner()+'</svg><div data-c="'+v.cap+'" style="max-width:'+(p.overlayWidth||180)+'px;padding:8px 12px;font-size:13px;font-weight:500">I have saved the recommended video to your playlist.</div></div>'}
+    if(b&&v.orb)h+='<svg class="accpo" viewBox="0 0 100 100" style="position:relative">'+ovOrbInner()+'</svg>';
   if(b&&v.music)h+='<div class="np" style="width:100%;border-radius:'+v.mrad+'px;background:rgba(255,255,255,'+v.mop/100+')'+(v.pulse?';--npg:radial-gradient(circle at 15% 50%,var(--ac),transparent 70%)':'')+'"><div class="nph"><div class="npa">'+ic('music')+'</div><div class="npm"><div class="npn" data-c="#f4f4f6">Preview track</div><div class="nps" data-c="#8e8e96">Vani demo</div></div><div class="npb" data-c="#ffffff">'+ic('prev')+ic('mpause')+ic('next')+'</div></div></div>';
   box.innerHTML=h+'</div>';
   box.querySelectorAll('[data-c]').forEach(e=>{[e].concat([...e.querySelectorAll('*')]).forEach(x=>{x.style.setProperty('color',e.dataset.c,'important');x.style.setProperty('-webkit-text-fill-color',e.dataset.c,'important')})})}
@@ -1667,7 +1671,9 @@ document.addEventListener('change',e=>{const k={ovop:'overlayOpacity',ovts:'over
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset.wd;if(!k)return;const n=t.type==='range';if(n)$('wd_'+k).textContent=t.value+t.dataset.u;wdgSet(k,n?+t.value:t.value,false)});
 document.addEventListener('change',e=>{const t=e.target,k=t.dataset.wd;if(k)wdgSet(k,t.type==='range'?+t.value:t.value,true)});
 ACT.wdTog=d=>{wdgSet(d.k,!wdg()[d.k],true);renderSettings()};
-ACT.wdView=d=>{S.wdBlack=d.id==='black';renderSettings()};
+ACT.wdView=d=>{S.wdType=+d.id;wdgPrev();renderSettings()};
+ACT.wdNext=()=>{S.wdType=((S.wdType||0)+1)%3;wdgPrev();renderSettings()};
+setTimeout(function wdgBoot(){if(!S.prefs||!S.prefs.model){setTimeout(wdgBoot,300);return}wdgPrev()},0);
 ACT.wdReset=()=>{S.prefs.widgets='{}';sp('widgets','{}');renderSettings()};
 $('hi').addEventListener('keydown',e=>{if(e.key==='Enter')ACT.go()});
 document.addEventListener('change',e=>{const d=e.target.dataset.in;if(d!=='accc'&&d!=='acchex')return;let v=e.target.value.trim();if(v&&v[0]!=='#')v='#'+v;
