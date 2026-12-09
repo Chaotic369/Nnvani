@@ -71,7 +71,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <script>
 var $=function(i){return document.getElementById(i)},B=document.body,w=$('w'),m=$('m');
 var T=null,md=null,dis='',loop=false,looped=0,aiT=0,drag=null,wp={x:0,y:0},mp=null;
-var uiT=0;
+var uiT=0,aiHold=false;
 function uiShow(on){clearTimeout(uiT);w.classList.toggle('ui',on);if(on)uiT=setTimeout(function(){if(w.classList.contains('edit'))uiShow(true);else w.classList.remove('ui')},7000)}
 function accent(c){document.documentElement.style.setProperty('--ac',c)}
 function start(type,len,name){T={type:type,len:len,from:Date.now(),paused:0,name:name,done:0};paint()}
@@ -84,7 +84,8 @@ if(T.type!='sw'&&!T.done&&e>=T.len){T.done=1;N.beep();setTimeout(function(t){if(
 function black(on,x,y){if(on){wp={x:x,y:y};place();$('dim').style.setProperty('--dx',(x+130)+'px');$('dim').style.setProperty('--dy',(y+60)+'px');void B.offsetWidth;poll()}else{az=1;pinch=null;$('time').style.fontSize=''}B.classList.toggle('black',on)}
 function place(){w.style.left=wp.x+'px';w.style.top=wp.y+'px'}
 function small(){wp={x:0,y:0};place()}
-function ai(ms){clearTimeout(aiT);B.classList.toggle('ai',ms>0);if(ms>0)uiShow(false);if(ms)aiT=setTimeout(function(){B.classList.remove('ai')},ms)}
+function ai(ms){clearTimeout(aiT);B.classList.toggle('ai',ms>0||aiHold);if(ms>0)uiShow(false);if(ms)aiT=setTimeout(function(){if(!aiHold)B.classList.remove('ai')},ms)}
+function aiOn(on){aiHold=on;clearTimeout(aiT);B.classList.toggle('ai',on);if(on)uiShow(false)}
 function act(a){if(a=='stop')N.stop();if(!T)return;
 if(a=='pause'){if(T.paused){T.from+=Date.now()-T.paused;T.paused=0}else T.paused=Date.now()}
 if(a=='restart'){T.from=Date.now();T.done=0;if(T.paused)T.paused=T.from}
