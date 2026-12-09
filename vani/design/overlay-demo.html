@@ -170,7 +170,7 @@ var ACT=null;
 var amic=document.createElementNS(NS,'svg');amic.id='amic';amic.setAttribute('viewBox','40 38 20 24');
 amic.innerHTML='<g fill="none" stroke-width="2" stroke-linecap="round"><rect x="47.5" y="41.67" width="5" height="10" rx="2.5"/><path d="M44.17 48.33V50A5.83 5.83 0 0 0 55.83 50V48.33M50 55.83V58.33"/></g>';
 row.insertBefore(amic,cap);
-function aFmt(ms){ms=Math.max(0,Math.floor(ms));var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,r=ms%1000;function p(n){return n<10?'0'+n:''+n}return(h?h+':'+p(m):m)+':'+p(x)+'.'+(r<10?'00':r<100?'0':'')+r}
+function aFmt(ms){ms=Math.max(0,Math.floor(ms));var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x
 function actText(){var n=Date.now(),s;
 if(ACT.done)return 'Done';
 if(ACT.type=='stopwatch')s=n-ACT.start;else s=ACT.end-n;
