@@ -190,11 +190,14 @@ dim.style.cssText='position:absolute;inset:0;background:#000;z-index:50;display:
 ph.appendChild(dim);row.style.zIndex=51;
 ab[3].addEventListener('click',function(){if(!ACT)return;ACT.black=!ACT.black;actPaint()});
 var az=1,pinch=null;dim.style.touchAction='none';
-function azoom(){var on=ACT&&ACT.black,W=ph.clientWidth,H=ph.clientHeight,rw=row.offsetWidth,rh=row.offsetHeight;
-az=on?Math.max(1,Math.min(az,W/rw,H/rh)):1;
-var x=row.offsetLeft+rw/2,y=row.offsetTop+rh/2,hw=rw*az/2,hh=rh*az/2;
-row.style.scale=az;row.style.touchAction=on?'none':'';
-row.style.translate=az>1?(Math.max(hw,Math.min(W-hw,x))-x)+'px '+(Math.max(hh,Math.min(H-hh,y))-y)+'px':'none'}
+function azoom(){var on=ACT&&ACT.black,b=$('txt').querySelector('.ared'),W=ph.clientWidth,H=ph.clientHeight;
+if(!on)az=1;
+row.style.touchAction=on?'none':'';
+cap.style.whiteSpace=ACT?'nowrap':'';cap.style.maxWidth=cap.style.maxHeight=ACT?'none':'';cap.style.overflow=$('txt').style.overflow=ACT?'visible':'';
+if(on&&b){var f=30*K;b.style.fontSize=f+'px';
+az=Math.max(1,Math.min(az,(W-52*K)/b.offsetWidth,(H-100*K)/b.offsetHeight));
+b.style.fontSize=f*az+'px'}
+row.style.translate=on?(Math.max(0,Math.min(W-row.offsetWidth,row.offsetLeft))-row.offsetLeft)+'px '+(Math.max(0,Math.min(H-row.offsetHeight,row.offsetTop))-row.offsetTop)+'px':'none'}
 function tdist(e){return Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)}
 ph.addEventListener('touchstart',function(e){if(!ACT||!ACT.black||e.touches.length!=2)return;e.preventDefault();adrag=null;pinch={d:tdist(e)||1,z:az}},{passive:false});
 ph.addEventListener('touchmove',function(e){if(!pinch||!ACT||!ACT.black||e.touches.length!=2)return;e.preventDefault();az=pinch.z*tdist(e)/pinch.d;azoom()},{passive:false});
