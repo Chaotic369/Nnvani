@@ -82,7 +82,8 @@ class Controller(private val ctx: Context, private val repo: Repo, private val s
                                 is LocalIntent.SendMedia -> sendMedia(m.kind, m.rest, aliases)
                                 is LocalIntent.Email -> sendEmail(m.rest)
                 is LocalIntent.Control -> when (m.tool) {
-                    "global_action" -> stage(m.say.trimEnd('.'), listOf(Step(StepType.GLOBAL, value = m.args["action"], retries = 0)), emptyMap(), null, false)
+                    "vani_timer" -> set { it.copy(status = runCatching { BlackoutOverlay.command(m.args["op"].orEmpty(), m.args["seconds"].orEmpty(), m.args["label"].orEmpty()) }.getOrElse { e -> e.message ?: "Timer failed" }) }
+                                        "global_action" -> stage(m.say.trimEnd('.'), listOf(Step(StepType.GLOBAL, value = m.args["action"], retries = 0)), emptyMap(), null, false)
                     "system_action" -> stage(m.args["key"].orEmpty().replace('_', ' ').replaceFirstChar { it.uppercase() }, listOf(Step(StepType.SYSTEM, value = m.args["key"].orEmpty() + "=" + m.args["value"].orEmpty(), retries = 0)), emptyMap(), null, false)
                     "open_settings" -> stage("Open settings", listOf(Step(StepType.SYSTEM, value = "open_settings=" + m.args["page"].orEmpty(), retries = 0)), emptyMap(), null, false)
                     "type_password" -> stage("Enter saved PIN", listOf(Step(StepType.ENTER_PIN, mode = if (m.args["submit"].equals("false", true)) "nosubmit" else "submit", retries = 0)), emptyMap(), null, false)

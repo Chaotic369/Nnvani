@@ -92,7 +92,7 @@ class OverlayManager(private val ctx: Context) {
     companion object { const val ORB_IDLE = 0; const val ORB_LISTENING = 1; const val ORB_SPEAKING = 2; const val ORB_WORKING = 3 }
 
     fun attach(s: VaniAccessibilityService) { svc = s }
-    fun detach() { main.post { hideAll(); svc = null } }
+    fun detach() { BlackoutOverlay.close(); main.post { hideAll(); svc = null } }
 
     private fun wm(): WindowManager? = (svc ?: ctx).getSystemService(Context.WINDOW_SERVICE) as? WindowManager
     private fun canDraw() = svc != null || Settings.canDrawOverlays(ctx)
@@ -248,7 +248,8 @@ class OverlayManager(private val ctx: Context) {
         }
         runCatching { wm()?.addView(root, p); liveView = root; liveText = tv; liveOrb = orb; liveCap = cap } .onFailure { return@post }
         root.alpha = 1f
-        cap.visibility = View.VISIBLE
+                if (BlackoutOverlay.black) root.visibility = View.INVISIBLE
+                cap.visibility = View.VISIBLE
         cap.alpha = 1f
         return@post
 
@@ -298,7 +299,8 @@ class OverlayManager(private val ctx: Context) {
     }
     private fun removeDragTarget() { dragTarget?.let { t -> t.animate().cancel(); runCatching { wm()?.removeView(t) } }; dragTarget = null }
     /** Current live status line (what Vani is doing now); the Chat tab shows it as a working or loading bar. */
-    fun updateLive(text: String) { LiveStatus.text.value = text; drawLive(text) }
+    fun updateLive(text: String) { LiveStatus.text.value = text; drawLive(text); BlackoutOverlay.ai(text) }
+        fun blackoutChanged(on: Boolean) { main.post { if (on) hideEdgeGlow(); liveView?.visibility = if (on) View.INVISIBLE else View.VISIBLE } }
 
     private fun drawLive(text: String) = main.post {
         val tv = liveText ?: return@post
@@ -314,7 +316,7 @@ class OverlayManager(private val ctx: Context) {
     /** 0 connecting / idle, 1 listening, 2 speaking, 3 working. */
     fun setLiveMode(m: Int) {
         liveOrb?.mode = m
-        main.post { if (m == ORB_SPEAKING && liveView != null) showEdgeGlow() else hideEdgeGlow() }
+        main.post { if (m == ORB_SPEAKING && liveView != null && !BlackoutOverlay.black) showEdgeGlow() else hideEdgeGlow() }
     }
     private var edgeGlow: View? = null
         private val passCount = java.util.concurrent.atomic.AtomicInteger(0)
@@ -333,7 +335,7 @@ class OverlayManager(private val ctx: Context) {
             val active = if (pass) passCount.incrementAndGet() > 0 else passCount.updateAndGet { maxOf(0, it - 1) } > 0
             var changed = false
             runOnMainSync {
-                listOfNotNull(liveView, pill, bubble, floatBtn).forEach { v ->
+                listOfNotNull(liveView, pill, bubble, floatBtn, BlackoutOverlay.view).forEach { v ->
                     val p = v.layoutParams as? WindowManager.LayoutParams ?: return@forEach
                     val had = (p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0
                     if (had == active) return@forEach
@@ -348,7 +350,7 @@ class OverlayManager(private val ctx: Context) {
         fun setHiddenForCapture(hide: Boolean) {
             val active = if (hide) hideCount.incrementAndGet() > 0 else hideCount.updateAndGet { maxOf(0, it - 1) } > 0
             runOnMainSync {
-                val views = listOfNotNull(liveView, edgeGlow, pill, bubble, floatBtn)
+                val views = listOfNotNull(liveView, edgeGlow, pill, bubble, floatBtn, BlackoutOverlay.view)
                 if (active) {
                     views.forEach { v -> if (v !in savedVis) savedVis[v] = v.visibility; v.visibility = View.INVISIBLE }
                 } else {
@@ -386,7 +388,7 @@ class OverlayManager(private val ctx: Context) {
     /** Audio level 0..1 from the microphone or Vani's voice, any thread. */
     fun pushLiveLevel(l: Float) { liveOrb?.push(l) }
     private fun removeLiveNow() { hideEdgeGlow(); removeDragTarget(); liveView?.let { v -> v.animate().cancel(); runCatching { wm()?.removeView(v) } }; liveView = null; liveText = null; liveOrb = null; liveCap = null }
-    fun hideLive() { LiveStatus.text.value = ""; hideLiveView() }
+    fun hideLive() { LiveStatus.text.value = ""; BlackoutOverlay.ai(""); hideLiveView() }
 
     private fun hideLiveView() = main.post {
         val v = liveView ?: return@post

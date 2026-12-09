@@ -185,7 +185,7 @@ RIGHT PLACE FIRST: before typing or sending in any chat, the title on the attach
 DONE MEANS VERIFIED: say a task is done only when the last tool result had ok=true and does not say NOT confirmed, and the attached screen (or the control tool's result text) shows the effect. Otherwise say plainly what you could not confirm and try another way; never say done, ho gaya or kar diya on a guess.
 When you finish a task, say so in one short sentence. If the user says stop or goodbye, call end_session."""
         /** Tools whose result is self-contained: no screen is read or sent after them (saves 0.5 - 2 s per command). */
-        private val CONTROL_ONLY = setOf("system_action", "call", "send_sms", "read_sms", "read_notifications", "read_calendar", "add_event", "remind_me", "dnd_for", "call_log", "redial", "call_back", "answer_call", "end_call", "speaker", "set_ask_before_send", "set_auto_pin_pay", "remember_rule", "forget_rule", "list_rules", "save_password", "set_theme_color", "rename_skill", "save_skill", "task_start", "end_session", "device_state", "list_skills", "forget_skill", "check_downloads")
+        private val CONTROL_ONLY = setOf("system_action", "call", "send_sms", "read_sms", "read_notifications", "read_calendar", "add_event", "remind_me", "dnd_for", "call_log", "redial", "call_back", "answer_call", "end_call", "speaker", "set_ask_before_send", "set_auto_pin_pay", "remember_rule", "forget_rule", "list_rules", "save_password", "set_theme_color", "rename_skill", "save_skill", "task_start", "end_session", "device_state", "vani_timer", "list_skills", "forget_skill", "check_downloads")
         /** Tools after which the executor has already waited for the screen to settle, so one read is enough. */
         private val SETTLED = setOf("tap_node", "tap_element", "tap_coordinates", "double_tap", "type_text", "select_text", "clipboard", "press_key", "hold_element", "scroll", "pinch", "drag", "drag_node", "wait_until", "global_action", "launch_app")
         /** Tools that open a web page or search and need a short extra settle window before reading results. */
@@ -498,7 +498,9 @@ When you finish a task, say so in one short sentence. If the user says stop or g
             decl("launch_app", "Opens an installed app by its name, for example WhatsApp or Chrome.", "appName" to "Name of the app to open", required = listOf("appName")),
                         decl("web_search", "Opens a web search in the default browser. NEVER invent results: read ONLY what visibly loads on the attached screen (call wait_until settled if still loading).", "query" to "Search query to look up", required = listOf("query")),
             decl("check_downloads", "Checks Downloads, Images and Videos on the phone to verify whether a file was actually downloaded recently. Always call this after tapping Download/Save before claiming a download succeeded.", "sinceSeconds" to "Look back this many seconds (default 120)", "query" to "Optional filename word to match"),
-            decl("read_screen", "Returns a fresh, settled copy of what is on screen. The screen is already attached to every tool result, so call this only when you have just done nothing else and need to re-check."),
+            decl("vani_timer", "Vani's own on-screen timer and stopwatch. Use it for labelled timers, stopwatch, labels and blackout mode.",
+                            "op" to "timer, stopwatch, label, blackout, blackout_off or cancel", "seconds" to "Timer length in seconds", "label" to "Optional name shown above the time", required = listOf("op")),
+                        decl("read_screen", "Returns a fresh, settled copy of what is on screen. The screen is already attached to every tool result, so call this only when you have just done nothing else and need to re-check."),
             decl("end_session", "Ends the live session when the user says stop or goodbye."),
             decl("task_start", "Call at the start of every new task so every step that works is remembered, even after the session ends.",
                 "goal" to "What the user wants, in a few words", "contact" to "Who the task is for, if anyone (for example the person being messaged)", required = listOf("goal")),
@@ -1374,7 +1376,8 @@ When you finish a task, say so in one short sentence. If the user says stop or g
                     desc = "Country code +$cd"
                     "Bare 10 digit numbers are now treated as +$cd numbers."
                 }
-                "end_session" -> { desc = "End session"; scope.launch { delay(2500); finish(null) }; "Ending the session." }
+                "vani_timer" -> { desc = "Timer: ${s("op")}"; BlackoutOverlay.command(s("op"), s("seconds"), s("label")) }
+                                "end_session" -> { desc = "End session"; scope.launch { delay(2500); finish(null) }; "Ending the session." }
                 else -> throw StepFailure("Unknown tool $name")
             }
             Guards.Honesty.finalize(note).let { (okFinal, textFinal) -> Res(okFinal, textFinal, desc) }   // every result starts with VERIFIED / UNCONFIRMED / FAILED; only a clean one is ok=true

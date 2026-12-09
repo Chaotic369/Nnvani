@@ -193,7 +193,7 @@ object SystemControl {
                 @Suppress("DEPRECATION") val wl = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE, "vani:wake")
                 wl.acquire(15000); "Screen woken (a PIN/pattern lock still has to be unlocked by the user)"
             }
-            "timer" -> { val s = v.toIntOrNull() ?: throw StepFailure("timer needs seconds"); if (!start(ctx, Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, s).putExtra(AlarmClock.EXTRA_SKIP_UI, true))) throw StepFailure("No clock app could set the timer"); "Timer set for ${s}s" }
+            "timer" -> { val s = v.toIntOrNull() ?: throw StepFailure("timer needs seconds"); BlackoutOverlay.command("timer", s.toString(), "") }
             "alarm" -> {
                 val hm = v.split(":"); val hh = hm.getOrNull(0)?.trim()?.toIntOrNull(); val mm = hm.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
                 if (hh == null) throw StepFailure("alarm needs HH:MM (24h)")
@@ -242,7 +242,7 @@ object SystemControl {
                 if (g == cur) (if (f > g) "Text is already at its largest." else "Text is already at its smallest.") else "Text size ${"%.2f".format(g)}"
             }
             "say" -> v
-            "dismiss_timer" -> { if (!start(ctx, Intent(AlarmClock.ACTION_DISMISS_TIMER))) throw StepFailure("No clock app could stop the timer"); "Timer stopped" }
+            "dismiss_timer" -> { if (!BlackoutOverlay.cancel() && !start(ctx, Intent(AlarmClock.ACTION_DISMISS_TIMER))) throw StepFailure("No clock app could stop the timer"); "Timer stopped" }
             "dismiss_alarm" -> {
                 if (!start(ctx, Intent(AlarmClock.ACTION_DISMISS_ALARM).putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_NEXT))) throw StepFailure("No clock app could dismiss the alarm")
                 "Next alarm dismissed"

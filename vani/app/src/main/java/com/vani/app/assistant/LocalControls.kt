@@ -196,7 +196,7 @@ object LocalControls {
      */
     fun earlyDelayMs(spoken: String, c: LocalIntent.Control): Int? {
         val key = c.args["key"]
-        if (c.tool.startsWith("save_") || c.tool == "type_password" || c.tool == "set_auto_pin_pay" || c.tool == "remember_rule" || c.tool == "forget_rule" || c.tool == "call" || c.tool == "send_sms" || c.tool == "tap_element" || c.tool == "hold_element" || c.tool == "web_search" || c.tool == "open_url") return null
+        if (c.tool == "vani_timer" || c.tool.startsWith("save_") || c.tool == "type_password" || c.tool == "set_auto_pin_pay" || c.tool == "remember_rule" || c.tool == "forget_rule" || c.tool == "call" || c.tool == "send_sms" || c.tool == "tap_element" || c.tool == "hold_element" || c.tool == "web_search" || c.tool == "open_url") return null
         if (c.tool == "system_action" && key == "say") return null
         val toks = spoken.lowercase().replace(rxNonWord, " ").replace(rxSpaces, " ").trim().split(" ").filter { it.isNotEmpty() && it !in FILLER }
         if (toks.isEmpty()) return null
@@ -210,6 +210,14 @@ object LocalControls {
     fun match(c0: String): LocalIntent.Control? {
         if (c0.isBlank() || c0.length > 80) return null
         val c = digitize(c0)   // "volume to fifty" -> "volume to 50", "alarm seven thirty" -> "alarm 7 30"
+
+                // ---- Vani on-screen timer
+                fun vt(op: String, label: String = "", seconds: String = "") = LocalIntent.Control("vani_timer", mapOf("op" to op, "label" to label, "seconds" to seconds), "")
+                Regex("""^(?:set |start )?(?:a )?(?:timer|countdown)(?: for| of)? (\d+) ?(second|sec|minute|min|hour|hr)s? (?:for|called|named|labell?ed) (.+)$""").find(c)?.let { return vt("timer", it.groupValues[3], unitSeconds(it.groupValues[1].toDouble(), it.groupValues[2]).toString()) }
+                Regex("""^(?:start )?(?:a )?stopwatch(?: (?:for|called|named) (.+))?$""").find(c)?.let { return vt("stopwatch", it.groupValues[1]) }
+                Regex("""^label (?:it|this|the timer)(?: as)? (.+)$""").find(c)?.let { return vt("label", it.groupValues[1]) }
+                Regex("""^(?:blackout|black out)(?: mode| screen)?(?: (on|off))?$""").find(c)?.let { return vt(if (it.groupValues[1] == "off") "blackout_off" else "blackout") }
+                if (c == "stop stopwatch" || c == "cancel stopwatch") return vt("cancel")
 
         // ---- navigation / system gestures
         when {
