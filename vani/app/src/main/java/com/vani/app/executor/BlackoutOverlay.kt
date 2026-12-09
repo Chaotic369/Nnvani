@@ -152,8 +152,11 @@ object BlackoutOverlay {
         @JavascriptInterface fun media(): String {
             val m = player() ?: return ""
             val md = m.metadata ?: return ""
-            val title = md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: return ""
-            val artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+            val title = md.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
+                            ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.takeIf { it.isNotBlank() } ?: return ""
+                        val artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
+                            ?: md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.takeIf { it.isNotBlank() }
+                            ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
             val ps = m.playbackState
             val playing = ps?.state == PlaybackState.STATE_PLAYING
             var pos = ps?.position ?: 0L
@@ -163,6 +166,7 @@ object BlackoutOverlay {
                 artKey = key
                 art = runCatching {
                     val b = md.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                                            ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
                     val o = java.io.ByteArrayOutputStream()
                     Bitmap.createScaledBitmap(b!!, 160, 160, true).compress(Bitmap.CompressFormat.JPEG, 80, o)
                     "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
