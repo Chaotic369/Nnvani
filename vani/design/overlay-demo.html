@@ -197,8 +197,8 @@ actl.innerHTML=['Pause','Restart','Cancel','Blackout','Label'].map(function(n){r
 row.appendChild(actl);
 var alin=document.createElement('input');
 alin.type='text';alin.maxLength=40;alin.placeholder='Write a label';alin.setAttribute('aria-label','Timer label');alin.enterKeyHint='done';
-alin.style.cssText='display:none;flex:none;pointer-events:auto;user-select:text;-webkit-user-select:text;touch-action:auto;text-align:center';
-row.insertBefore(alin,cap);
+alin.style.cssText='display:none;flex:none;pointer-events:auto;user-select:text;-webkit-user-select:text;touch-action:auto;text-align:center;border:0;border-radius:0;outline:none;box-shadow:none;background:transparent;color:#fff;caret-color:#fff;padding:0;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent';
+row.appendChild(alin);
 var ab=actl.querySelectorAll('button');
 var STARS=0;
 function saveStars(){}
@@ -284,7 +284,7 @@ orb.style.display='none';amic.style.display='none';amic.style.width=26*K+'px';am
 cap.style.opacity=1;cap.style.display='';
 actl.style.display='flex';actl.style.color='#fff';actl.style.gap=4*K+'px';
 var nb=ACT.type=='deadline'?3:ACT.done?4:5;
-alin.style.display=ACT.edit&&ACT.ui?'block':'none';alin.style.width=160*K+'px';alin.style.fontSize=13*K+'px';alin.style.marginBottom=2*K+'px';
+alin.style.display=ACT.edit&&ACT.ui?'block':'none';alin.style.width=160*K+'px';alin.style.fontSize=13*K+'px';alin.style.marginTop=6*K+'px';
 ab[4].setAttribute('aria-pressed',!!ACT.edit);
 actl.style.maxWidth=ACT.ui?(nb*30-4)*K+'px':'0';actl.style.maxHeight=ACT.ui?26*K+'px':'0';
 actl.style.opacity=ACT.ui?'1':'0';actl.style.visibility=ACT.ui?'visible':'hidden';
@@ -294,7 +294,7 @@ ab[0].style.display=ACT.type=='deadline'||ACT.done?'none':'flex';
 ab[1].style.display=ACT.type=='deadline'?'none':'flex';
 ab[0].setAttribute('aria-label',ACT.paused?'Resume':'Pause');
 ab[0].querySelector('path').setAttribute('d',ACT.paused?'M7 5l12 7-12 7z':'M9 5v14M15 5v14');
-var lab=ACT.name&&!(ACT.edit&&ACT.ui)?'<span class="alab" style="font-size:'+(13*K).toFixed(1)+'px;max-width:'+(220*K).toFixed(1)+'px">'+ACT.name.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})+'</span>':'';
+var lab=ACT.name?'<span class="alab" style="font-size:'+(13*K).toFixed(1)+'px;max-width:'+(220*K).toFixed(1)+'px">'+ACT.name.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})+'</span>':'';
 $('txt').innerHTML=lab+'<b class="ared'+(ACT.done?' dn':'')+'" style="font-size:'+(30*K).toFixed(1)+'px">'+actText()+'</b>';galaxy();azoom();noteFit()}
 function actTick(){if(!ACT)return;var n=Date.now();
 if(ACT.type=='pomodoro'&&!ACT.paused&&n>=ACT.end){
