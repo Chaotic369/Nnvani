@@ -474,9 +474,20 @@ class OverlayManager(private val ctx: Context) {
                 params.x = nx; params.y = ny
                 runCatching { wm()?.updateViewLayout(this, params) }
             }
-            val cx = params.x + width / 2f; val cy = params.y + height / 2f
-            val hot = kotlin.math.hypot(cx - dm.widthPixels / 2f, cy - (dm.heightPixels - dp(56) - dp(34)).toFloat()) < dp(80)
-            if (hot != targetHot) { targetHot = hot; setTargetHot(hot) }
+            val tx = dm.widthPixels / 2f; val ty = (dm.heightPixels - dp(56) - dp(30)).toFloat()
+            val hot = kotlin.math.hypot(e.rawX - tx, e.rawY - ty) < (if (targetHot) dp(64) else dp(52)).toFloat()
+            if (hot != targetHot) { targetHot = hot; setTargetHot(hot); shrinkToTarget(hot) }
+        }
+
+        private fun shrinkToTarget(on: Boolean) {
+            pivotX = (downX - startX).coerceIn(0f, width.coerceAtLeast(1).toFloat())
+            pivotY = (downY - startY).coerceIn(0f, height.coerceAtLeast(1).toFloat())
+            val sc = if (on) (dp(48).toFloat() / maxOf(width, height).coerceAtLeast(dp(48))).coerceIn(0.24f, 0.55f) else 1f
+            val al = if (on) 0.88f else 1f
+            animate().cancel()
+            val d = dur(160L)
+            if (d > 0L) animate().scaleX(sc).scaleY(sc).alpha(al).setDuration(d).setInterpolator(EASE_OUT).start()
+            else { scaleX = sc; scaleY = sc; alpha = al }
         }
 
         private fun endTouch(action: Int) {
@@ -484,6 +495,7 @@ class OverlayManager(private val ctx: Context) {
             dragging = false; targetHot = false
             removeDragTarget()
             if (close) { onEnd(); return }
+            if (scaleX != 1f || scaleY != 1f || alpha != 1f) shrinkToTarget(false)
             if (wasDragging || action != MotionEvent.ACTION_UP) return
             val now = SystemClock.uptimeMillis()
             tapCount = if (now - lastTapMs <= TAP_WINDOW_MS) tapCount + 1 else 1
@@ -512,12 +524,13 @@ class OverlayManager(private val ctx: Context) {
             alpha = if (isCalm()) 1f else 0f
             scaleX = if (isCalm()) 1f else 0.85f; scaleY = if (isCalm()) 1f else 0.85f
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(30).toFloat()
                 setColor(ColorUtils.setAlphaComponent(ColorUtils.blendARGB(acc, Color.BLACK, 0.45f), 0xE6))
                 setStroke(dp(2), ColorUtils.setAlphaComponent(ColorUtils.blendARGB(acc, Color.WHITE, 0.25f), 0xCC))
             }
         }
-        val tp = WindowManager.LayoutParams(dp(68), dp(68), overlayType(),
+        val tp = WindowManager.LayoutParams(dp(60), dp(60), overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or SHOW_LOCKED, PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(56) }
         if (runCatching { wm()?.addView(t, tp) }.isSuccess) {
@@ -528,7 +541,7 @@ class OverlayManager(private val ctx: Context) {
     }
     private fun setTargetHot(on: Boolean) {
         val t = dragTarget ?: return
-        val sc = if (on) 1.25f else 1f
+        val sc = if (on) 1.15f else 1f
         val d = dur(140L)
         if (d > 0L) t.animate().scaleX(sc).scaleY(sc).setDuration(d).setInterpolator(EASE_OUT).start()
         else { t.scaleX = sc; t.scaleY = sc }
