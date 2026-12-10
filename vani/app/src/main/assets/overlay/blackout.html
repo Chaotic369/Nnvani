@@ -28,8 +28,8 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .work #orb g.rings g{animation-duration:2.8s}.work #orb g.rings g:nth-child(2){animation-duration:1.7s}.work #orb g.rings g:nth-child(3){animation-duration:4s}
 @keyframes spin{to{transform:rotate(360deg)}}
 #obars{display:none;stroke-width:2.3;stroke-linecap:round}
-.listen #omic,.speak #omic,.work #omic{display:none}
-.listen #obars,.speak #obars,.work #obars{display:block}
+.listen #omic{display:none}
+.listen #obars{display:block}
 #cap{position:fixed;left:24px;right:24px;top:calc(42% + 96px);max-height:24vh;overflow:hidden;text-align:center;pointer-events:none;display:none;font-size:15px;line-height:1.38;color:#f8f5ff}
 #cap b{display:block;font-size:11px;letter-spacing:.9px;margin-bottom:3px;color:var(--ac)}#cap b.u{color:#ffc857}
 .black.ai #cap.has,.black.notimer #cap.has{display:block}
@@ -108,12 +108,7 @@ function orbMode(v){omode=v|0;B.classList.toggle('listen',omode===1);B.classList
 function orbLvl(v){olvlT=Math.max(0,Math.min(1,+v||0));if(omode>0&&B.classList.contains('black')&&!oRaf)oRaf=requestAnimationFrame(oStep)}
 function oStep(ts){if(!B.classList.contains('black')||omode===0){oRaf=0;if(orings)orings.style.transform='';return}
 olvl+=(olvlT-olvl)*0.28;olvlT*=0.90;
-var t=ts/1000,wt=[0.48,0.82,1.0,0.82,0.48];
-for(var i=0;i<5;i++){var b=obars[i];if(!b)continue;var h;
-if(omode===1){h=(2.6+2.6*(0.5+0.5*Math.sin(t*4.6+i*1.15))+olvl*11.5)*wt[i]}
-else if(omode===2){h=(3.6+5.2*(0.5+0.5*Math.sin(t*8.5+i*1.35))+olvl*9.5)*wt[i]}
-else{h=(2.4+6.2*(0.5+0.5*Math.sin(t*7.2-i*0.95)))*wt[i]}
-h=Math.max(1.8,Math.min(14.5,h));b.setAttribute('y1',(50-h).toFixed(1));b.setAttribute('y2',(50+h).toFixed(1))}
+var t=ts/1000;
 if(orings){var sc=1+(omode===1?(0.015*Math.sin(t*3.2)+olvl*0.09):(omode===2?(0.025*Math.sin(t*6)+olvl*0.08):0.02*Math.sin(t*5)));orings.style.transform='scale('+sc.toFixed(3)+')'}
 oRaf=requestAnimationFrame(oStep)}
 function act(a){if(a=='stop')N.stop();if(!T)return;

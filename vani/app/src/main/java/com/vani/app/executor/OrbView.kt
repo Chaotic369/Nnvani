@@ -130,7 +130,7 @@ class OrbView(ctx: Context) : View(ctx) {
 
         // Radiant outer glow + rim halo around shrunk orb when Live mode is on
         if (glowAmt > 0.005f) {
-            val pulse = 0.84f + 0.16f * sin(t * (if (mode == 2) 5.5f else 3.2f))
+            val pulse = 0.92f + 0.08f * sin(t * (if (mode == 2) 3.5f else 2.2f))
             val boost = min(1f, glowAmt * pulse + level * 0.35f)
             glow.alpha = (255 * boost).toInt().coerceIn(0, 255)
             c.drawCircle(50f, 50f, 50f, glow)
@@ -158,13 +158,14 @@ class OrbView(ctx: Context) : View(ctx) {
         line.alpha = 255
         line.strokeWidth = max(1.2f, 1.5f * px / s)
 
-        if ((mode == 1 || mode == 2) && level > 0.04f) {
-            bar.color = accent
-            for (i in 0 until 5) {
-                val h = 4f + 20f * level * (0.55f + 0.45f * sin(t * 11f + i * 1.3f))
-                rect.set(50f - 11.5f + i * 5.2f, 50f - h / 2f, 50f - 11.5f + i * 5.2f + 3.2f, 50f + h / 2f)
-                c.drawRoundRect(rect, 1.6f, 1.6f, bar)
-            }
+if (mode == 1) {
+bar.color = accent
+val hs = floatArrayOf(6f, 12f, 18f, 12f, 6f)
+for (i in 0 until 5) {
+val h = hs[i]
+rect.set(50f - 11.5f + i * 5.2f, 50f - h / 2f, 50f - 11.5f + i * 5.2f + 3.2f, 50f + h / 2f)
+c.drawRoundRect(rect, 1.6f, 1.6f, bar)
+}
         } else {
             bar.color = accent
             line.strokeWidth = 1.2f; rect.set(47.5f, 41.67f, 52.5f, 51.67f); c.drawRoundRect(rect, 2.5f, 2.5f, line)

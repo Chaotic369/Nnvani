@@ -541,11 +541,17 @@ class OverlayManager(private val ctx: Context) {
     }
     private fun setTargetHot(on: Boolean) {
         val t = dragTarget ?: return
-        val sc = if (on) 1.15f else 1f
+        // Scaling a view inside its WRAP_CONTENT overlay window clips it at the window edge, so highlight with fill, ring and alpha instead.
+        t.animate().cancel()
+        t.scaleX = 1f; t.scaleY = 1f
+        val idleFill = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(liveAccent, Color.BLACK, 0.45f), 0xE6)
+        (t.background as? GradientDrawable)?.apply {
+            setColor(if (on) liveAccent else idleFill)
+            setStroke(if (on) dp(3) else dp(2), if (on) Color.WHITE else ColorUtils.setAlphaComponent(Color.WHITE, 0xB0))
+        }
         val d = dur(140L)
-        if (d > 0L) t.animate().scaleX(sc).scaleY(sc).setDuration(d).setInterpolator(EASE_OUT).start()
-        else { t.scaleX = sc; t.scaleY = sc }
-        (t.background as? GradientDrawable)?.setColor(if (on) liveAccent else ColorUtils.setAlphaComponent(ColorUtils.blendARGB(liveAccent, Color.BLACK, 0.45f), 0xE6))
+        val a = if (on) 1f else 0.92f
+        if (d > 0L) t.animate().alpha(a).setDuration(d).setInterpolator(EASE_OUT).start() else t.alpha = a
     }
     private fun removeDragTarget() { dragTarget?.let { t -> t.animate().cancel(); runCatching { wm()?.removeView(t) } }; dragTarget = null }
 
