@@ -642,6 +642,52 @@ html.tint #bgfx,html.tint #edgefx,html.tint::before{filter:hue-rotate(var(--hue)
 #home .orbw,#home .orbw *,#home #orb,#home #orb *{animation:none!important;transition:none!important;box-shadow:none!important;filter:none!important;text-shadow:none!important}
 #home #orb .geo,#home #orb .geo path{transform:none!important}
 #home #orb::before,#home #orb::after,#home .orbw::before,#home .orbw::after{display:none!important;content:none!important}
+/* ===== WHITE MINIMAL THEME (overrides everything above) ===== */
+:root,:root[data-theme=light]{--bg:#fff;--sf:#fff;--card:#f5f5f7;--on:#111;--on2:#8a8a8e;--line:#ececee;--shell:#fff}
+html::before,html::after,body::before,body::after,#bgfx,#edgefx{display:none!important}
+html,body,html body #ph{background:#fff!important;color:#111}
+html #ph nav,html #nv{background:#fff!important;border-top:1px solid #ececee!important}
+html #ph nav button{color:#8a8a8e!important}
+html #ph nav button.on,html #ph #nv .on,html #ph #nv .on *{color:#111!important;stroke:#111!important}
+html #ph nav button.on::before{background:#111!important}
+html #ph .btn,html #ph .chip,html #ph .chip.p,html #ph .btn.g,html #ph .btn.d{background:#f5f5f7!important;color:#111!important;-webkit-text-fill-color:#111!important;border:0!important;box-shadow:none!important}
+html #ph .btn:not(.g):not(.d),html #ph .chip.p,html #ph #set#set .chip.p,html #ph #set#set .btn.p{background:#111!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+html #ph .btn:active,html #ph .chip:active{background:#e8e8ec!important}
+html #ph #chat .inp,html #ph #chat .inp:focus-within{background:#f5f5f7!important;box-shadow:none!important}
+html #ph #chat .inp input,html #ph #ci{color:#111!important;background:transparent!important}
+html #ph #chat .inp input::placeholder,html #ph #ci::placeholder{color:#a0a0a6!important}
+html #ph #chat .inp button{background:#111!important;color:#fff!important}
+html #ph #chat .inp button svg,html #ph #chat .inp button i{color:#fff!important;stroke:#fff!important}
+html #ph #chat>.chips .chip{background:#f5f5f7!important}
+html #ph #msgs .m.u{background:#111!important;color:#fff!important}
+html #ph #msgs .m.a{background:#f5f5f7!important;color:#111}
+html #ph #msgs .m.a::before{color:#8a8a8e!important}
+html #ph #home .card,html #ph #home [class*=card]{background:transparent!important;border-radius:0!important;padding:0!important;margin:0!important}
+html #ph #home .card>*+*,html #ph #home [class*=card]>*+*{border-top:1px solid #ececee}
+html #ph #home h2,html #ph #home h3,html #ph #home [class*=title]{color:#8a8a8e!important}
+html #ph #apps .card,html #ph .acard,html #ph #acts .acx .hist,html #ph .stepc,html #ph .propc{background:#fff!important;border-bottom:1px solid #ececee!important;border-radius:0!important}
+html #ph #set .body{gap:0;padding:6px 20px 28px}
+html #ph #set .card{background:transparent!important;border-radius:0!important;border-bottom:1px solid #ececee!important}
+html #ph .acch{padding:16px 0}
+html #ph .acch b,html #ph #set .acch b,html #ph #set .pm b,html #ph #set .row>.sp:not(.chip){color:#111!important;font-size:15px;font-weight:500}
+html #ph .accb{padding:0 0 16px}
+html #ph #set .acci,html #ph #set#set .acci,html #ph #set#set .acci svg,html #ph #set#set .accc,html #ph #set#set .accc svg{background:none!important;width:24px;height:24px;color:#111!important;-webkit-text-fill-color:#111!important}
+html #ph #set#set .ddo svg{color:#111!important}
+html #ph #set#set#set *:not(input):not(textarea){color:#111!important;-webkit-text-fill-color:#111!important}
+html #ph #set#set#set .mut,html #ph #set#set#set .pm small,html #ph #set#set#set .ddo small,html #ph #set#set#set .albl,html #ph #set#set#set .pmh{color:#8a8a8e!important;-webkit-text-fill-color:#8a8a8e!important}
+html #ph #set#set#set .chip.p,html #ph #set#set#set .btn:not(.g):not(.d),html #ph #set#set#set .accpb{color:#fff!important;-webkit-text-fill-color:#fff!important}
+html #ph #set .dd,html #ph #set .ddo,html #ph #set .dd span,html #ph #set .ddo span{color:#111!important}
+html #ph .dd,html #ph #set .f,html #ph .f,html #ph .ddl,html #ph .pm,html #ph select.f,html #ph textarea.f,html #ph #asheet .f{background:#f5f5f7!important;color:#111}
+html #ph .ddo[aria-selected=true]{background:#ececee!important}
+html #ph #set .sw,html #ph .sw{background:#d9d9de!important}
+html #ph #set .sw.on,html #ph .sw.on{background:var(--ac2)!important}
+html #ph #set .sw::after,html #ph .sw::after{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+html #ph .albl,html #ph .pmh{font-size:12px;letter-spacing:.06em}
+html #ph #toast{background:#111;color:#fff}
+html #ph .sheet .sh,html #ph #asheet .sh,html #ph #pick .sh,html #ph .cpsh{background:#fff;color:#111}
+html #ph #htx .cap.hv{text-shadow:none;color:#111}
+html #ph .ovp{border-radius:14px}
+html #ph #home .orbw,html #ph #home .orbw *{filter:none!important}
 </style></head><body>
 <div id="ph">
  <div id="banner">Browser preview · sample data. The real app talks to your phone.</div>
@@ -704,7 +750,7 @@ html.tint #bgfx,html.tint #edgefx,html.tint::before{filter:hue-rotate(var(--hue)
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const HAS=!!window.VaniNative;
-document.documentElement.dataset.theme=(HAS?VaniNative.isDark():matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light';
+document.documentElement.dataset.theme='light';
 const ACC=[['Purple','#e879f9'],['Blue','#5b8cff'],['Cyan','#22d3ee'],['Teal','#2dd4bf'],['Green','#4ade80'],['Gold','#fbbf24'],['Orange','#fb923c'],['Red','#f87171'],['Pink','#f472b6']];
 let ACCNOW='#e879f9';
 const accName=h=>{const m=ACC.find(c=>c[1]===h);return m?m[0]:'Custom'};
